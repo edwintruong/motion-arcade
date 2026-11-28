@@ -120,6 +120,8 @@ export function showHost(app: HTMLElement) {
   let phaseEndsAt = 0;
   let networkOnline = false;
   let checkpointAt = 0;
+  let checkpointRallies = -1;
+  let resumeRetries = 0;
   let courtView: "split" | "side" =
     readStored("court-view") === "side" ? "side" : "split";
   const cachedHost = readStored("host-session") as {
@@ -210,11 +212,14 @@ export function showHost(app: HTMLElement) {
             : "Đang chờ cả hai sẵn sàng";
       if (state.opponent)
         onlineStatus(
-          `Đối thủ: ${state.opponent.profile.name} · ${state.opponent.status.ready ? "Sẵn sàng" : "Đang chỉnh tay cầm"}`,
+          `Đối thủ: ${state.opponent.profile.name} · ${characterDesign(state.opponent.profile.character).name} · ${state.opponent.status.ready ? "Sẵn sàng" : "Đang chỉnh tay cầm"}`,
         );
-      if (game.phase !== "lobby" && gameId !== game.id) {
+      const restoringSession = gameId !== game.id;
+      if (game.phase !== "lobby" && restoringSession) {
         session?.dispose();
         gameId = game.id;
+        checkpointRallies = -1;
+        checkpointAt = 0;
         appliedRevision = -1;
         start(
           game.kind === "local2"
@@ -253,9 +258,18 @@ export function showHost(app: HTMLElement) {
         if (
           game.snapshot &&
           game.revision !== appliedRevision &&
+          (restoringSession || game.side !== 0) &&
           (game.phase === "paused" || game.phase === "countdown")
         )
           session.restore(game.snapshot);
+        if (game.needsCheckpoint) {
+          session.setPaused(true);
+          conn.send({
+            type: "checkpoint",
+            gameId: game.id,
+            snapshot: session.snapshot(),
+          });
+        }
         appliedRevision = game.revision;
         updatePause();
       }
@@ -453,7 +467,7 @@ export function showHost(app: HTMLElement) {
   function onController(slot: number, msg: ControllerMsg) {
     const phone = phones[slot];
     if (!phone) return;
-    if (session && mode?.kind !== "local2" && slot !== 0 && msg.k !== "pong")
+    if (session && mode?.kind === "online" && slot !== 0 && msg.k !== "pong")
       return;
     if (msg.k === "o") {
       phone.count++;
@@ -480,6 +494,7 @@ export function showHost(app: HTMLElement) {
   const conn = connect({
     onOpen: (c) => {
       networkOnline = true;
+      resumeRetries = 0;
       c.send(
         hostCode
           ? { type: "resume-room", code: hostCode, token: hostToken }
@@ -490,6 +505,8 @@ export function showHost(app: HTMLElement) {
       if (msg.type === "lobby-state") {
         applyLobby(msg.state);
       } else if (msg.type === "room-created") {
+        networkOnline = true;
+        resumeRetries = 0;
         hostCode = msg.code;
         saveStored("host-session", { code: hostCode, token: hostToken });
         code.textContent = msg.code;
@@ -549,6 +566,19 @@ export function showHost(app: HTMLElement) {
           $(".setup-state").textContent =
             "Phiên cũ đã hết hạn. Ghép điện thoại vào mã phòng mới.";
         } else if (msg.reason === "session-in-use") {
+          // A reload can open its new socket just before the old close reaches us.
+          if (hostCode && ++resumeRetries < 4) {
+            setTimeout(
+              () =>
+                conn.send({
+                  type: "resume-room",
+                  code: hostCode!,
+                  token: hostToken,
+                }),
+              250,
+            );
+            return;
+          }
           networkOnline = false;
           say(
             "Phòng đang mở ở tab khác. Đóng tab trùng rồi tải lại trang này.",
@@ -605,9 +635,11 @@ export function showHost(app: HTMLElement) {
       game?.phase === "playing" &&
       game.side === 0 &&
       session &&
-      now - checkpointAt > 200
+      (now - checkpointAt > 200 ||
+        checkpointRallies !== session.completedRallies)
     ) {
       checkpointAt = now;
+      checkpointRallies = session.completedRallies;
       conn.send({
         type: "checkpoint",
         gameId: game.id,

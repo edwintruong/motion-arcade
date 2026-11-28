@@ -155,6 +155,10 @@ export class PickleballSession {
     }
   }
 
+  get completedRallies() {
+    return this.match.state.rallies;
+  }
+
   snapshot() {
     return this.match.snapshot();
   }

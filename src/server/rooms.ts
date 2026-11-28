@@ -42,6 +42,7 @@ interface Game {
   waitUntil: number;
   timer?: ReturnType<typeof setTimeout>;
   snapshot?: unknown;
+  freezePending?: boolean;
 }
 
 type Seat = { room: Room; slot: number | "host" };
@@ -162,8 +163,10 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
               revision: g.revision,
               countdownMs: Math.max(0, g.startsAt - Date.now()),
               waitMs: Math.max(0, g.waitUntil - Date.now()),
+              needsCheckpoint: g.freezePending && g.rooms[0] === room,
               snapshot:
-                g.phase === "paused" || g.phase === "countdown"
+                !g.freezePending &&
+                (g.phase === "paused" || g.phase === "countdown")
                   ? g.snapshot
                   : undefined,
             }
@@ -188,7 +191,7 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
       broadcast(room);
       return;
     }
-    if (gameReady(g)) {
+    if (gameReady(g) && !g.freezePending) {
       if (g.phase === "lobby" || g.phase === "paused") {
         if (g.phase === "paused" && g.waitUntil <= Date.now()) {
           g.rooms.forEach(broadcast);
@@ -213,6 +216,7 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
         r.players.forEach((p) => (p.status.ready = false)),
       );
       clearTimeout(g.timer);
+      g.freezePending = g.rooms[0]!.host.readyState === WebSocket.OPEN;
       g.phase = "paused";
       g.startsAt = 0;
       g.waitUntil = Date.now() + 60_000;
@@ -259,6 +263,7 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
       if (room.host !== ws) return;
       if (room.token) {
         room.expiresAt = Date.now() + 60_000;
+        if (room.game?.rooms[0] === room) room.game.freezePending = false;
         room.players.forEach((p) => (p.status.ready = false));
         room.controllers.forEach((c) => send(c, { type: "host-away" }));
         refreshGame(room);
@@ -351,10 +356,16 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
           !g ||
           g.rooms[0] !== seat.room ||
           g.id !== msg.gameId ||
-          g.phase !== "playing"
+          (g.phase !== "playing" && g.phase !== "paused")
         )
           break;
+        if (g.phase === "paused" && !g.freezePending) return;
         g.snapshot = msg.snapshot;
+        if (g.freezePending) {
+          g.freezePending = false;
+          g.revision++;
+          refreshGame(seat.room);
+        }
         return;
       }
 

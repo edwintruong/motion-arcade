@@ -62,10 +62,17 @@ test("online peers see the same character choices on the correct court sides", a
   await pa.page.selectOption('[aria-label="Nhân vật"]', "bao");
   await pb.page.selectOption('[aria-label="Nhân vật"]', "aiko");
   await readyButtons(pa.page);
-  await readyButtons(pb.page);
   await a.page.click("[data-mode=online-create]");
   await b.page.fill(".match-code", a.code);
   await b.page.click("[data-mode=online-join]");
+  await a.page.waitForFunction(() =>
+    document.querySelector(".online-status")?.textContent?.includes("Aiko"),
+  );
+  await b.page.waitForFunction(() =>
+    document.querySelector(".online-status")?.textContent?.includes("Bảo"),
+  );
+  expect(await a.page.isVisible(".game")).toBe(false);
+  await readyButtons(pb.page);
   for (const host of [a, b]) {
     await host.page.waitForFunction(
       () =>

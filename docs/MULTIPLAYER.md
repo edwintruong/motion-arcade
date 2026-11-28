@@ -23,7 +23,7 @@ Server điều phối trạng thái phòng chờ, đếm ngược, thi đấu v�
 - Ghế điện thoại được giữ bằng mã phiên riêng, không cho người khác lấy ghế trong trận đang chờ.
 - Trong 60 giây, nối lại bằng cùng tab/trình duyệt sẽ trở về phòng và đúng ghế. Tay cầm phải kiểm tra lại trước khi xác nhận.
 - Sau thời gian chờ, máy còn kết nối có thể chọn **Chờ thêm 60 giây** hoặc **Về phòng chờ**. Không tự xử thua.
-- Tải lại máy tính phục hồi trận từ checkpoint trên server, gồm điểm và trạng thái mô phỏng; bản checkpoint được gửi định kỳ 200 ms. Một đoạn rất ngắn của lượt bóng có thể được phát lại sau khôi phục.
+- Tải lại máy tính phục hồi trận từ checkpoint trên server, gồm điểm và trạng thái mô phỏng; checkpoint được gửi ngay khi một lượt kết thúc và định kỳ 200 ms. Nếu máy điều phối vẫn kết nối, tạm dừng giữ trạng thái đang có và đồng bộ bản mới trước khi cho tiếp tục, không ghi đè điểm bằng checkpoint cũ. Một đoạn rất ngắn của lượt bóng có thể được phát lại sau khôi phục.
 - Một tab đang giữ phiên không bị tab trùng thay thế. Nếu phiên đã hết hạn, game tạo phòng mới và báo cần ghép lại.
 - Phòng và checkpoint ở bộ nhớ của một server. Không khôi phục sau server restart và không hỗ trợ nhiều server độc lập cho cùng phòng.
 

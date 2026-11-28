@@ -205,8 +205,17 @@ test("two computers share countdown, pause and the same recovery checkpoint", as
   phones[1]!.close();
   const pausedA = await stateWith(a.host, "paused"),
     pausedB = await stateWith(b.host, "paused");
-  expect(pausedA.game?.snapshot).toEqual({ marker: "saved rally" });
-  expect(pausedB.game?.snapshot).toEqual(pausedA.game?.snapshot);
+  expect(pausedA.game?.needsCheckpoint).toBe(true);
+  expect(pausedB.game?.snapshot).toBeUndefined();
+  a.host.send({
+    type: "checkpoint",
+    gameId: ga.game!.id,
+    snapshot: { marker: "live frozen rally" },
+  });
+  const frozenA = await stateWith(a.host, "paused"),
+    frozenB = await stateWith(b.host, "paused");
+  expect(frozenA.game?.snapshot).toEqual({ marker: "live frozen rally" });
+  expect(frozenB.game?.snapshot).toEqual(frozenA.game?.snapshot);
 });
 
 test("choosing more waiting time extends the missing computer session too", async () => {

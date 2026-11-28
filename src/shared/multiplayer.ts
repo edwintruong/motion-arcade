@@ -28,6 +28,7 @@ export interface GameInfo {
   countdownMs: number;
   waitMs: number;
   snapshot?: unknown;
+  needsCheckpoint?: boolean;
 }
 export interface LobbyState {
   players: LobbyPlayer[];
@@ -65,6 +66,13 @@ export function parseProfile(value: unknown): PlayerProfile | null {
     sensitivity: Math.max(0.6, Math.min(1.6, p.sensitivity)),
   };
 }
+export function canReady(status: ControllerStatus): boolean {
+  return (
+    status.tested &&
+    (status.input === "buttons" ||
+      (status.input === "sensors" && status.calibrated))
+  );
+}
 export function parseStatus(value: unknown): ControllerStatus | null {
   if (!value || typeof value !== "object") return null;
   const s = value as Record<string, unknown>;
@@ -76,10 +84,6 @@ export function parseStatus(value: unknown): ControllerStatus | null {
   const status = s as unknown as ControllerStatus;
   return {
     ...status,
-    ready:
-      status.ready &&
-      status.tested &&
-      (status.input === "buttons" ||
-        (status.input === "sensors" && status.calibrated)),
+    ready: status.ready && canReady(status),
   };
 }

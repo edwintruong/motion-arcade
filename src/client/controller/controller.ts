@@ -1,5 +1,6 @@
 import { CHARACTER_DESIGNS } from "../../shared/characters";
 import {
+  canReady,
   defaultProfile,
   idleController,
   parseProfile,
@@ -68,6 +69,7 @@ export function showController(app: HTMLElement) {
         <div class="power"><i></i></div>
         <small>Dịch tay trái/phải để chỉnh vị trí · Không cần đi lại<br>Nhân vật luôn tự đón bóng<br>Vung nhẹ → bóng nhẹ · Vung nhanh → bóng mạnh</small>
       </div>
+      <button data-act="choose-input" class="quiet">Đổi cách điều khiển</button>
       <button data-act="calibrate">Căn chỉnh<small>Chĩa điện thoại vào màn hình rồi bấm</small></button>
     </section>
     <section data-screen="fallback" hidden>
@@ -136,17 +138,9 @@ export function showController(app: HTMLElement) {
   characterInput.value = profile.character;
   sensitivityInput.value = String(profile.sensitivity);
   function publishStatus() {
-    control.ready =
-      control.ready &&
-      control.tested &&
-      (control.input === "buttons" ||
-        (control.input === "sensors" && control.calibrated));
+    control.ready = control.ready && canReady(control);
     $<HTMLButtonElement>("[data-act=ready]").disabled =
-      !online ||
-      !pairedToRoom ||
-      !control.tested ||
-      (control.input === "sensors" && !control.calibrated) ||
-      control.input === "none";
+      !online || !pairedToRoom || !canReady(control);
     $("[data-act=ready]").textContent = control.ready
       ? "Đã sẵn sàng · hủy"
       : "Sẵn sàng";
@@ -262,12 +256,17 @@ export function showController(app: HTMLElement) {
       keepAwake();
   });
 
-  $("[data-act=retry]").addEventListener("click", () => {
+  function chooseInput() {
+    sensorAttempt++;
+    sensors.stop();
     paired = "enable";
     show(paired);
+    $<HTMLButtonElement>("[data-act=enable]").disabled = false;
     Object.assign(control, idleController());
     publishStatus();
-  });
+  }
+  $("[data-act=retry]").addEventListener("click", chooseInput);
+  $("[data-act=choose-input]").addEventListener("click", chooseInput);
   $("[data-act=enable]").addEventListener("click", async () => {
     const attempt = ++sensorAttempt;
     const enable = $<HTMLButtonElement>("[data-act=enable]");
@@ -345,15 +344,8 @@ export function showController(app: HTMLElement) {
     });
 
   setInterval(() => {
-    if (
-      control.input === "sensors" &&
-      !sensors.healthy() &&
-      (control.ready || control.calibrated || control.tested)
-    ) {
-      control.ready = false;
-      control.calibrated = false;
-      control.tested = false;
-      publishStatus();
+    if (control.input === "sensors" && !sensors.healthy()) {
+      chooseInput();
       say(
         "Cảm biến tạm ngừng. Bật lại quyền nếu cần, căn chỉnh và thử vung trước khi tiếp tục.",
       );
