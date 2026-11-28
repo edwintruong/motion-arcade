@@ -1,5 +1,13 @@
 import { afterAll, afterEach, expect, test } from "vitest";
-import { closeBrowser, closePages, newContext, openHost, openPhone, shot, swing } from "./helpers";
+import {
+  closeBrowser,
+  closePages,
+  newContext,
+  openHost,
+  openPhone,
+  shot,
+  swing,
+} from "./helpers";
 
 afterEach(closePages);
 afterAll(closeBrowser);
@@ -19,17 +27,21 @@ test("online: one computer opens a match, the other joins with its code, and bot
   await b.page.fill(".match-code", a.code.toLowerCase());
   await b.page.click("[data-mode=online-join]");
 
-  // Each player sees themselves as "Bạn", from their own end of the court.
-  await a.page.waitForSelector("text=Bạn giao bóng: vung để giao");
-  await b.page.waitForSelector("text=Đối thủ giao bóng");
+  // Each player sees the shared player names, from their own end of the court.
+  await a.page.waitForSelector("text=Người chơi 1 giao bóng: vung để giao");
+  await b.page.waitForSelector("text=Người chơi 1 giao bóng");
   await phoneA.page.waitForSelector("text=Vung để giao bóng");
   await phoneB.page.waitForSelector("text=Chuẩn bị đỡ bóng");
 
   // A serves; B never swings, so the ball bounces twice on B's side: point to A.
-  for (let i = 0; i < 10 && (await a.page.textContent(".banner"))!.includes("giao bóng"); i++)
+  for (
+    let i = 0;
+    i < 10 && (await a.page.textContent(".banner"))!.includes("giao bóng");
+    i++
+  )
     await swing(phoneA.page);
-  await b.page.waitForSelector("text=Bạn không đỡ được bóng");
-  await a.page.waitForSelector("text=Đối thủ không đỡ được bóng");
+  await b.page.waitForSelector("text=Người chơi 2 không đỡ được bóng");
+  await a.page.waitForSelector("text=Người chơi 2 không đỡ được bóng");
   expect(await a.page.textContent("[data-points='0']")).toBe("1");
   expect(await b.page.textContent("[data-points='0']")).toBe("1");
   await shot(a.page, "11-online-a");
@@ -54,6 +66,6 @@ test("online: a computer that has not opened a match cannot be dragged into one"
   const { a, b } = await twoComputers();
   await b.page.fill(".match-code", a.code);
   await b.page.click("[data-mode=online-join]");
-  await b.page.waitForSelector("text=Đối thủ đã rời trận hoặc chưa sẵn sàng");
+  await b.page.waitForSelector("text=Không tìm thấy trận với mã này");
   expect(await a.page.isVisible(".menu")).toBe(true);
 });

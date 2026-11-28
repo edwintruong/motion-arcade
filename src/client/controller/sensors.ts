@@ -1,4 +1,7 @@
-import { deviceOrientationToQuat, yawCalibration } from "../../shared/gestures/orientation";
+import {
+  deviceOrientationToQuat,
+  yawCalibration,
+} from "../../shared/gestures/orientation";
 import { SwingDetector, type DetectedSwing } from "../../shared/gestures/swing";
 import { MovementDetector } from "../../shared/gestures/movement";
 import { IDENTITY, mul, type Quat } from "../../shared/quat";
@@ -20,68 +23,128 @@ export class Sensors {
   private detector = new SwingDetector();
   private lastSent = 0;
   private movement = new MovementDetector();
+  private listeners?: AbortController;
+  private sensitivity = 1;
+  private leftHanded = false;
+  private orientationAt = -Infinity;
+  private motionAt = -Infinity;
+
+  setSensitivity(value: number) {
+    this.sensitivity = Math.max(0.6, Math.min(1.6, value));
+  }
+  healthy() {
+    return (
+      performance.now() - Math.min(this.orientationAt, this.motionAt) < 2000
+    );
+  }
+  stop() {
+    this.listeners?.abort();
+    this.listeners = undefined;
+    this.calibration = null;
+    this.orientationAt = this.motionAt = -Infinity;
+    this.detector = new SwingDetector({ leftHanded: this.leftHanded });
+    this.movement = new MovementDetector();
+  }
 
   constructor(private handlers: SensorHandlers) {}
 
   setLeftHanded(leftHanded: boolean) {
+    this.leftHanded = leftHanded;
     this.detector.setLeftHanded(leftHanded);
   }
 
   /** Whatever the phone points at now becomes "straight at the screen". */
   calibrate() {
-    this.calibration = yawCalibration(this.raw) ?? this.calibration;
+    if (!this.healthy()) return false;
+    this.calibration = yawCalibration(this.raw);
+    if (!this.calibration) return false;
     this.movement.calibrate(this.current());
     this.handlers.onMove?.({ x: 0, y: 0 });
+    return true;
   }
 
   /** Must be called from a tap: iOS only asks for permission then. */
   async start(): Promise<SensorStart> {
-    if (!("DeviceMotionEvent" in window) || !("DeviceOrientationEvent" in window))
+    this.stop();
+    if (
+      !window.isSecureContext ||
+      !("DeviceMotionEvent" in window) ||
+      !("DeviceOrientationEvent" in window)
+    )
       return "unavailable";
     try {
-      for (const api of [DeviceMotionEvent, DeviceOrientationEvent] as Permissioned[])
-        if (api.requestPermission && (await api.requestPermission()) !== "granted")
-          return "denied";
+      // Request both synchronously in the tap's activation, before awaiting either.
+      const permissions = [DeviceMotionEvent, DeviceOrientationEvent].map(
+        (api) => {
+          const permissioned = api as Permissioned;
+          return permissioned.requestPermission
+            ? permissioned.requestPermission.call(api)
+            : Promise.resolve("granted");
+        },
+      );
+      if (
+        (await Promise.all(permissions)).some((result) => result !== "granted")
+      )
+        return "denied";
     } catch {
       return "denied";
     }
 
-    let seen = false;
-    window.addEventListener("deviceorientation", (e) => {
-      if (e.alpha === null || e.beta === null || e.gamma === null) return;
-      seen = true;
-      this.raw = deviceOrientationToQuat(e.alpha, e.beta, e.gamma);
-      if (!this.calibration) this.calibrate();
-      const now = performance.now();
-      if (now - this.lastSent < 33) return; // ~30 Hz is plenty for drawing
-      this.lastSent = now;
-      this.handlers.onOrientation(this.current());
-      if (document.visibilityState === "visible")
-        this.handlers.onMove?.(this.movement.update(this.current(), now));
-    });
-    window.addEventListener("devicemotion", (e) => {
-      const r = e.rotationRate;
-      if (!r || r.alpha === null || r.beta === null || r.gamma === null) return;
-      const now = performance.now();
-      const speed = Math.hypot(r.beta, r.gamma, r.alpha);
-      this.movement.motion(speed, now);
-      if (speed >= 180) this.handlers.onMove?.({ x: 0, y: 0 });
-      if (document.visibilityState !== "visible") return;
-      const a = e.acceleration; // Gravity-free; do not turn gravity into sideways motion.
-      if (a && a.x !== null && a.y !== null && a.z !== null)
-        this.movement.acceleration(this.current(), [a.x, a.y, a.z], now);
-      const swing = this.detector.push({
-        t: now,
-        // The browser names rates by axis: beta = x, gamma = y, alpha = z.
-        rate: [r.beta, r.gamma, r.alpha],
-        q: this.current(),
-      });
-      if (swing) this.handlers.onSwing(swing);
-    });
+    this.listeners = new AbortController();
+    const options = { signal: this.listeners.signal };
+    window.addEventListener(
+      "deviceorientation",
+      (e) => {
+        if (e.alpha === null || e.beta === null || e.gamma === null) return;
+        if (![e.alpha, e.beta, e.gamma].every(Number.isFinite)) return;
+        this.orientationAt = performance.now();
+        this.raw = deviceOrientationToQuat(e.alpha, e.beta, e.gamma);
+
+        const now = performance.now();
+        if (now - this.lastSent < 33) return; // ~30 Hz is plenty for drawing
+        this.lastSent = now;
+        this.handlers.onOrientation(this.current());
+        if (document.visibilityState === "visible")
+          this.handlers.onMove?.(this.movement.update(this.current(), now));
+      },
+      options,
+    );
+    window.addEventListener(
+      "devicemotion",
+      (e) => {
+        const r = e.rotationRate;
+        if (!r || r.alpha === null || r.beta === null || r.gamma === null)
+          return;
+        if (![r.alpha, r.beta, r.gamma].every(Number.isFinite)) return;
+        const now = performance.now();
+        this.motionAt = now;
+        const speed = Math.hypot(r.beta, r.gamma, r.alpha);
+        this.movement.motion(speed, now);
+        if (speed >= 180) this.handlers.onMove?.({ x: 0, y: 0 });
+        if (document.visibilityState !== "visible") return;
+        const a = e.acceleration; // Gravity-free; do not turn gravity into sideways motion.
+        if (a && a.x !== null && a.y !== null && a.z !== null)
+          this.movement.acceleration(this.current(), [a.x, a.y, a.z], now);
+        const swing = this.detector.push({
+          t: now,
+          // The browser names rates by axis: beta = x, gamma = y, alpha = z.
+          rate: [
+            r.beta * this.sensitivity,
+            r.gamma * this.sensitivity,
+            r.alpha * this.sensitivity,
+          ],
+          q: this.current(),
+        });
+        if (swing) this.handlers.onSwing(swing);
+      },
+      options,
+    );
 
     // Desktop browsers have the APIs but never fire them.
     await new Promise((r) => setTimeout(r, 1200));
-    return seen ? "ok" : "unavailable";
+    const ok = this.healthy();
+    if (!ok) this.stop();
+    return ok ? "ok" : "unavailable";
   }
 
   private current(): Quat {

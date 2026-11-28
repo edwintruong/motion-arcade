@@ -1,6 +1,11 @@
 import { AiPlayer, AI_LEVELS, type AiLevel } from "../../games/pickleball/ai";
 import { COURT, other, type Side } from "../../games/pickleball/court";
-import { Match, type MatchEvent, type Reason, type Swing } from "../../games/pickleball/match";
+import {
+  Match,
+  type MatchEvent,
+  type Reason,
+  type Swing,
+} from "../../games/pickleball/match";
 import { applyWire, toWire, type Wire } from "../../games/pickleball/netplay";
 import type { Quat } from "../../shared/quat";
 import { sounds } from "./audio";
@@ -19,7 +24,11 @@ export interface PhoneLink {
   buzz(slot: number | undefined, ms: number): void;
 }
 
-const LEVEL_NAMES: Record<AiLevel, string> = { easy: "Dễ", normal: "Vừa", hard: "Khó" };
+const LEVEL_NAMES: Record<AiLevel, string> = {
+  easy: "Dễ",
+  normal: "Vừa",
+  hard: "Khó",
+};
 const REASONS: Record<Reason, string> = {
   out: "đánh bóng ra ngoài",
   net: "đánh bóng vào lưới",
@@ -41,6 +50,7 @@ export class PickleballSession {
   private el: HTMLElement;
   private queued: ({ swing: Swing; remaining: number } | undefined)[] = [];
   private networkClock = 0;
+  private names?: [string, string];
   private cue = ["", ""];
   private feedbackFor = [0, 0];
 
@@ -55,7 +65,11 @@ export class PickleballSession {
       courtBuilt = true;
     }
     stage.showCourt(
-      mode.kind === "local2" ? "side" : mode.kind === "online" && mode.side === 1 ? "behind-1" : "behind-0",
+      mode.kind === "local2"
+        ? "split"
+        : mode.kind === "online" && mode.side === 1
+          ? "behind-1"
+          : "behind-0",
     );
     this.match = new Match({
       mode: mode.kind === "practice" ? "practice" : "match",
@@ -103,7 +117,13 @@ export class PickleballSession {
     if (!applyWire(this.match, data)) return;
     const after = this.match.state.ball.p;
     // The opponent's hit moves the ball to where they really struck it.
-    if (Math.hypot(after[0] - before[0], after[1] - before[1], after[2] - before[2]) > 0.05)
+    if (
+      Math.hypot(
+        after[0] - before[0],
+        after[1] - before[1],
+        after[2] - before[2],
+      ) > 0.05
+    )
       this.stage.smoothBallFrom(before, after);
   }
 
@@ -128,12 +148,26 @@ export class PickleballSession {
   }
 
   setPaused(paused: boolean) {
-    // An online match cannot stop for one side; the other player is still playing.
-    this.paused = paused && this.mode.kind !== "online";
+    this.paused = paused;
     if (paused) {
       this.queued = [];
       for (const side of [0, 1] as Side[]) this.match.move(side, 0, 0);
     }
+  }
+
+  snapshot() {
+    return this.match.snapshot();
+  }
+  restore(value: unknown) {
+    if (this.match.restore(value)) {
+      this.queued = [];
+      this.drawScore();
+      this.banner("");
+    }
+  }
+  setNames(names: [string, string]) {
+    this.names = names;
+    this.drawScore();
   }
 
   private restart() {
@@ -176,9 +210,18 @@ export class PickleballSession {
         if (!this.isHuman(side)) continue;
         this.feedbackFor[side] = Math.max(0, this.feedbackFor[side] - dt);
         const ready = this.match.canHit(side);
-        const text = ready ? (s.phase === "serve" ? "Đánh để giao bóng" : "Đánh ngay!") :
-          s.phase === "rally" ? (s.lastHitter === side ? "Về vị trí · chuẩn bị đỡ" : "Đón bóng · chờ bóng tới") : "Chuẩn bị ván tiếp theo";
-        hints.push(`${this.mode.kind === "local2" ? this.name(side) + ": " : ""}${text}`);
+        const text = ready
+          ? s.phase === "serve"
+            ? "Đánh để giao bóng"
+            : "Đánh ngay!"
+          : s.phase === "rally"
+            ? s.lastHitter === side
+              ? "Về vị trí · chuẩn bị đỡ"
+              : "Đón bóng · chờ bóng tới"
+            : "Chuẩn bị ván tiếp theo";
+        hints.push(
+          `${this.mode.kind === "local2" ? this.name(side) + ": " : ""}${text}`,
+        );
         if (text !== this.cue[side] && this.feedbackFor[side] === 0) {
           this.cue[side] = text;
           this.phones.say(this.slotOf(side), text);
@@ -187,18 +230,35 @@ export class PickleballSession {
       const hint = this.el.querySelector<HTMLElement>(".hit-cue")!;
       const hintText = hints.join(" · ");
       if (hint.textContent !== hintText) hint.textContent = hintText;
-      hint.classList.toggle("ready", ([0, 1] as Side[]).some(side => this.isHuman(side) && this.match.canHit(side)));
+      hint.classList.toggle(
+        "ready",
+        ([0, 1] as Side[]).some(
+          (side) => this.isHuman(side) && this.match.canHit(side),
+        ),
+      );
     }
-    this.el.querySelector<HTMLElement>(".result")!.hidden = s.phase !== "match-over";
+    this.el.querySelector<HTMLElement>(".result")!.hidden =
+      s.phase !== "match-over";
     this.stage.drawCourt(
-      { ball: s.ball.p, players: s.players, paddles: this.paddles, solo: this.mode.kind === "practice" },
+      {
+        ball: s.ball.p,
+        players: s.players,
+        paddles: this.paddles,
+        solo: this.mode.kind === "practice",
+      },
       dt,
     );
   }
 
   private name(side: Side) {
+    if (
+      this.names &&
+      (this.mode.kind === "local2" || this.mode.kind === "online")
+    )
+      return this.names[side];
     if (this.mode.kind === "local2") return `Người chơi ${side + 1}`;
-    if (this.mode.kind === "online") return side === this.mode.side ? "Bạn" : "Đối thủ";
+    if (this.mode.kind === "online")
+      return side === this.mode.side ? "Bạn" : "Đối thủ";
     return side === 0 ? "Bạn" : "Máy";
   }
 
@@ -223,14 +283,20 @@ export class PickleballSession {
         return;
       case "hit":
         sounds.hit(e.power);
-        if (this.isHuman(e.side) && !(this.mode.kind === "practice" && e.side === 1))
+        if (
+          this.isHuman(e.side) &&
+          !(this.mode.kind === "practice" && e.side === 1)
+        )
           this.phones.buzz(this.slotOf(e.side), 40);
         if (this.mode.kind === "practice" && e.side === 0) this.practice.hits++;
         if (e.shot > 1) this.banner("");
         if (this.isHuman(e.side)) {
           this.feedbackFor[e.side] = 0.7;
           this.cue[e.side] = "";
-          this.phones.say(this.slotOf(e.side), `Đánh trúng · lực ${Math.round(e.power * 100)}%`);
+          this.phones.say(
+            this.slotOf(e.side),
+            `Đánh trúng · lực ${Math.round(e.power * 100)}%`,
+          );
         }
         return;
       case "whiff":
@@ -238,7 +304,10 @@ export class PickleballSession {
         if (this.isHuman(e.side)) {
           this.feedbackFor[e.side] = 0.7;
           this.cue[e.side] = "";
-          this.phones.say(this.slotOf(e.side), "Chưa tới bóng · chờ tín hiệu Đánh ngay!");
+          this.phones.say(
+            this.slotOf(e.side),
+            "Chưa tới bóng · chờ tín hiệu Đánh ngay!",
+          );
         }
         return;
       case "bounce":
@@ -251,7 +320,9 @@ export class PickleballSession {
         const loser = other(e.winner);
         if (this.mode.kind === "practice") {
           if (e.winner === 0) this.practice.good++;
-          this.banner(e.winner === 0 ? "Bóng vào sân!" : `Bạn ${REASONS[e.reason]}`);
+          this.banner(
+            e.winner === 0 ? "Bóng vào sân!" : `Bạn ${REASONS[e.reason]}`,
+          );
         } else {
           this.banner(`${this.name(loser)} ${REASONS[e.reason]}`);
         }
@@ -263,8 +334,11 @@ export class PickleballSession {
       case "match-over": {
         this.overFor = 0;
         sounds.win();
-        this.el.querySelector(".result h2")!.textContent =
-          this.isHuman(e.winner) ? `${this.name(e.winner)} thắng!` : `${this.name(e.winner)} thắng`;
+        this.el.querySelector(".result h2")!.textContent = this.isHuman(
+          e.winner,
+        )
+          ? `${this.name(e.winner)} thắng!`
+          : `${this.name(e.winner)} thắng`;
         this.banner("");
         this.phones.say(undefined, "Hết trận. Vung để chơi lại");
         return;
@@ -283,9 +357,23 @@ export class PickleballSession {
       return;
     }
     const { points, server } = this.match.state.score;
+    const escape = (value: string) =>
+      value.replace(
+        /[&<>"']/g,
+        (c) =>
+          ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;",
+          })[c]!,
+      );
     const cell = (side: Side) =>
-      `<span class="${server === side ? "serving" : ""}">${this.name(side)}${
-        side === 1 && this.mode.kind === "ai" ? ` (${LEVEL_NAMES[this.mode.level]})` : ""
+      `<span class="${server === side ? "serving" : ""}">${escape(this.name(side))}${
+        side === 1 && this.mode.kind === "ai"
+          ? ` (${LEVEL_NAMES[this.mode.level]})`
+          : ""
       } <b data-points="${side}">${points[side]}</b></span>`;
     board.innerHTML = cell(0) + cell(1);
   }

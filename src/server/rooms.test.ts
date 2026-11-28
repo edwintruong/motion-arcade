@@ -86,7 +86,10 @@ test("a phone typing a code for a room that does not exist is told so and can tr
   const phone = await connect();
   const wrong = code === "ZZZZ" ? "YYYY" : "ZZZZ";
   phone.send({ type: "join-room", code: wrong });
-  expect(await phone.next()).toEqual({ type: "error", reason: "room-not-found" });
+  expect(await phone.next()).toEqual({
+    type: "error",
+    reason: "room-not-found",
+  });
   phone.send({ type: "join-room", code });
   expect(await phone.next()).toEqual({ type: "room-joined", code, slot: 0 });
   expect(await host.next()).toEqual({ type: "peer-joined", slot: 0 });
@@ -111,10 +114,17 @@ test("two phones share a room, each in its own seat, and the computer knows who 
   expect(await host.next()).toEqual({ type: "peer-joined", slot: 1 });
 
   second.send({ type: "to-host", data: "from second" });
-  expect(await host.next()).toEqual({ type: "from-controller", slot: 1, data: "from second" });
+  expect(await host.next()).toEqual({
+    type: "from-controller",
+    slot: 1,
+    data: "from second",
+  });
   host.send({ type: "to-controller", slot: 1, data: "only second" });
   host.send({ type: "to-controller", data: "everyone" });
-  expect(await second.next()).toEqual({ type: "from-host", data: "only second" });
+  expect(await second.next()).toEqual({
+    type: "from-host",
+    data: "only second",
+  });
   expect(await second.next()).toEqual({ type: "from-host", data: "everyone" });
   expect(await first.next()).toEqual({ type: "from-host", data: "everyone" });
 });
@@ -169,7 +179,11 @@ test("when the phone leaves, the computer is told and another phone can take its
 
   const replacement = await connect();
   replacement.send({ type: "join-room", code });
-  expect(await replacement.next()).toEqual({ type: "room-joined", code, slot: 0 });
+  expect(await replacement.next()).toEqual({
+    type: "room-joined",
+    code,
+    slot: 0,
+  });
 });
 
 test("when the computer leaves, the phone is told and the room no longer exists", async () => {
@@ -182,7 +196,10 @@ test("when the computer leaves, the phone is told and the room no longer exists"
 
   const late = await connect();
   late.send({ type: "join-room", code });
-  expect(await late.next()).toEqual({ type: "error", reason: "room-not-found" });
+  expect(await late.next()).toEqual({
+    type: "error",
+    reason: "room-not-found",
+  });
 });
 
 test("what the phone sends reaches the computer, and what the computer sends reaches the phone", async () => {
@@ -206,7 +223,11 @@ test("a phone that drops out gets its seat back when it rejoins with the same co
   expect(await again.next()).toEqual({ type: "room-joined", code, slot: 0 });
   expect(await host.next()).toEqual({ type: "peer-joined", slot: 0 });
   again.send({ type: "to-host", data: 1 });
-  expect(await host.next()).toEqual({ type: "from-controller", slot: 0, data: 1 });
+  expect(await host.next()).toEqual({
+    type: "from-controller",
+    slot: 0,
+    data: 1,
+  });
 });
 
 test("a device that is not in a room cannot relay anything", async () => {
@@ -229,7 +250,10 @@ async function linkedHosts() {
 test("a computer joins another computer's match with its room code, and they can talk", async () => {
   const { a, b } = await linkedHosts();
   a.host.send({ type: "to-opponent", data: { k: "hit" } });
-  expect(await b.host.next()).toEqual({ type: "from-opponent", data: { k: "hit" } });
+  expect(await b.host.next()).toEqual({
+    type: "from-opponent",
+    data: { k: "hit" },
+  });
   b.host.send({ type: "to-opponent", data: 2 });
   expect(await a.host.next()).toEqual({ type: "from-opponent", data: 2 });
 });
@@ -238,20 +262,37 @@ test("each computer keeps its own phone while playing online", async () => {
   const { a, b } = await linkedHosts();
   const phone = await connect();
   phone.send({ type: "join-room", code: b.code });
-  expect(await phone.next()).toEqual({ type: "room-joined", code: b.code, slot: 0 });
+  expect(await phone.next()).toEqual({
+    type: "room-joined",
+    code: b.code,
+    slot: 0,
+  });
   expect(await b.host.next()).toEqual({ type: "peer-joined", slot: 0 });
   phone.send({ type: "to-host", data: "swing" });
-  expect(await b.host.next()).toEqual({ type: "from-controller", slot: 0, data: "swing" });
+  expect(await b.host.next()).toEqual({
+    type: "from-controller",
+    slot: 0,
+    data: "swing",
+  });
   a.host.send({ type: "to-opponent", data: "still linked" });
-  expect(await b.host.next()).toEqual({ type: "from-opponent", data: "still linked" });
+  expect(await b.host.next()).toEqual({
+    type: "from-opponent",
+    data: "still linked",
+  });
 });
 
 test("a match code that does not exist, or is one's own, is refused", async () => {
   const { host, code } = await hostWithRoom();
   host.send({ type: "join-match", code: code === "ZZZZ" ? "YYYY" : "ZZZZ" });
-  expect(await host.next()).toEqual({ type: "error", reason: "match-not-found" });
+  expect(await host.next()).toEqual({
+    type: "error",
+    reason: "match-not-found",
+  });
   host.send({ type: "join-match", code });
-  expect(await host.next()).toEqual({ type: "error", reason: "match-not-found" });
+  expect(await host.next()).toEqual({
+    type: "error",
+    reason: "match-not-found",
+  });
 });
 
 test("a match already has its two computers: a third is refused", async () => {
@@ -267,7 +308,10 @@ test("when one computer leaves the match or disconnects, the other is told", asy
   expect(await first.a.host.next()).toEqual({ type: "opponent-left" });
   // Having left, it is free to be joined again.
   first.b.host.send({ type: "join-match", code: first.a.code });
-  expect(await first.b.host.next()).toEqual({ type: "match-joined", code: first.a.code });
+  expect(await first.b.host.next()).toEqual({
+    type: "match-joined",
+    code: first.a.code,
+  });
   expect(await first.a.host.next()).toEqual({ type: "opponent-joined" });
 
   first.a.host.leave();
@@ -278,4 +322,15 @@ test("talking to an opponent that is not there is an error", async () => {
   const { host } = await hostWithRoom();
   host.send({ type: "to-opponent", data: 1 });
   expect(await host.next()).toEqual({ type: "error", reason: "bad-message" });
+});
+
+test("an explicitly requested occupied seat is rejected instead of silently changing players", async () => {
+  const { host, code } = await hostWithRoom();
+  const first = await connect();
+  first.send({ type: "join-room", code, slot: 0 });
+  await first.next();
+  await host.next();
+  const other = await connect();
+  other.send({ type: "join-room", code, slot: 0 });
+  expect(await other.next()).toEqual({ type: "error", reason: "seat-taken" });
 });

@@ -1,3 +1,8 @@
+import type {
+  PlayerProfile,
+  ControllerStatus,
+  LobbyState,
+} from "./multiplayer";
 /**
  * Every message exchanged between a browser and the room server.
  * The server only pairs devices and relays `data`; it knows nothing
@@ -11,9 +16,19 @@ export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const MAX_CONTROLLERS = 2;
 
 export type ClientMessage =
-  | { type: "create-room" }
+  | { type: "resume-room"; code: string; token: string }
+  | {
+      type: "controller-status";
+      profile: PlayerProfile;
+      status: ControllerStatus;
+    }
+  | { type: "prepare-game"; kind: "local2" | "online" }
+  | { type: "checkpoint"; gameId: string; snapshot: unknown }
+  | { type: "continue-wait" }
+  | { type: "end-game" }
+  | { type: "create-room"; token?: string }
   /** `slot` asks for the seat this phone held before a reconnect. */
-  | { type: "join-room"; code: string; slot?: number }
+  | { type: "join-room"; code: string; slot?: number; token?: string }
   | { type: "to-host"; data: unknown }
   /** Without `slot`, goes to every phone in the room. */
   | { type: "to-controller"; slot?: number; data: unknown }
@@ -25,11 +40,16 @@ export type ClientMessage =
 export type ErrorReason =
   | "room-not-found"
   | "room-full"
+  | "seat-taken"
+  | "session-expired"
+  | "session-in-use"
   | "bad-message"
   | "match-not-found"
   | "match-full";
 
 export type ServerMessage =
+  | { type: "lobby-state"; state: LobbyState }
+  | { type: "host-away" }
   | { type: "room-created"; code: string }
   | { type: "room-joined"; code: string; slot: number }
   | { type: "peer-joined"; slot: number }

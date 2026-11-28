@@ -21,11 +21,17 @@ export function setFromPhone(target: THREE.Object3D, q: Quat) {
   target.quaternion.set(x, y, z, w);
 }
 
-export type CourtView = "behind-0" | "behind-1" | "side";
+export type CourtView = "behind-0" | "behind-1" | "side" | "split";
 
 export interface CourtFrame {
   ball: Vec3;
-  players: { x: number; z: number; swingAge: number; kind: SwingKind; power?: number }[];
+  players: {
+    x: number;
+    z: number;
+    swingAge: number;
+    kind: SwingKind;
+    power?: number;
+  }[];
   /** Latest phone orientation for each side that has a phone. */
   paddles: (Quat | undefined)[];
   /** Hide the far player (practice against the ball machine). */
@@ -47,6 +53,11 @@ export class Stage {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
   private renderer: THREE.WebGLRenderer;
+  private view: CourtView = "behind-0";
+  private splitCameras = [
+    new THREE.PerspectiveCamera(50, 1, 0.1, 200),
+    new THREE.PerspectiveCamera(50, 1, 0.1, 200),
+  ];
   /** Close-up paddles shown in the lobby, one per phone. */
   private lobby = new THREE.Group();
   private lobbyPaddles: THREE.Group[] = [];
@@ -75,7 +86,12 @@ export class Stage {
     sun.castShadow = true;
     sun.shadow.normalBias = 0.025;
     sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12 });
+    Object.assign(sun.shadow.camera, {
+      left: -12,
+      right: 12,
+      top: 12,
+      bottom: -12,
+    });
     this.scene.add(sun);
 
     SLOT_COLORS.forEach((color, slot) => {
@@ -103,6 +119,7 @@ export class Stage {
 
   /** Lobby view: a big paddle for each connected phone. */
   showLobby(slots: number[]) {
+    this.renderer.domElement.dataset.view = "lobby";
     this.lobby.visible = true;
     this.camera.fov = 50;
     this.camera.updateProjectionMatrix();
@@ -116,7 +133,10 @@ export class Stage {
   }
 
   previewCharacter(id: string) {
-    if (this.mascot) { this.lobby.remove(this.mascot.root); disposeCharacter(this.mascot); }
+    if (this.mascot) {
+      this.lobby.remove(this.mascot.root);
+      disposeCharacter(this.mascot);
+    }
     this.mascot = makeCharacter(id);
     this.mascot.root.rotation.y = Math.PI - 0.2;
     this.mascot.root.position.set(-0.85, -1.02, -0.3);
@@ -126,6 +146,7 @@ export class Stage {
   }
 
   setCharacter(side: number, id: string) {
+    if (this.selectedCharacters[side] === id) return;
     this.selectedCharacters[side] = id;
     const previous = this.characters[side];
     if (!previous) return;
@@ -172,13 +193,13 @@ export class Stage {
     flat(w * 2, l * 2, 0x739c8a, 0.008); // playing surface
     flat(w * 2, kitchen * 2, 0xa6c3a4, 0.012); // the kitchen (non-volley zone)
     const line = (x: number, z: number, width: number, depth: number) =>
-      (flat(width, depth, 0xffffff, 0.016).position.set(x, 0.016, z));
+      flat(width, depth, 0xffffff, 0.016).position.set(x, 0.016, z);
     const T = 0.05;
     for (const sx of [-1, 1]) line(sx * w, 0, T, l * 2);
     for (const sz of [-1, 1]) {
       line(0, sz * l, w * 2 + T, T);
       line(0, sz * kitchen, w * 2, T);
-      line(0, sz * (kitchen + l) / 2, T, l - kitchen);
+      line(0, (sz * (kitchen + l)) / 2, T, l - kitchen);
     }
 
     // Real open mesh keeps the far player's ball visible through the net.
@@ -188,8 +209,15 @@ export class Stage {
     for (let y = 0; y <= netHeight; y += 0.1)
       strands.push(-w - 0.3, y, 0, w + 0.3, y, 0);
     const net = new THREE.LineSegments(
-      new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(strands, 3)),
-      new THREE.LineBasicMaterial({ color: 0x243c45, transparent: true, opacity: 0.65 }),
+      new THREE.BufferGeometry().setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(strands, 3),
+      ),
+      new THREE.LineBasicMaterial({
+        color: 0x243c45,
+        transparent: true,
+        opacity: 0.65,
+      }),
     );
     const tape = new THREE.Mesh(
       new THREE.BoxGeometry(w * 2 + 0.6, 0.06, 0.03),
@@ -207,15 +235,21 @@ export class Stage {
       this.court.add(post);
     }
     // Original Blender architecture; gameplay geometry remains exact and independent.
-    new GLTFLoader().load('/models/pickle-garden.glb', ({ scene }) => {
-      scene.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          object.castShadow = true;
-          object.receiveShadow = true;
-        }
-      });
-      this.court.add(scene);
-    }, undefined, (error) => console.warn('Arena model unavailable; using the court alone.', error));
+    new GLTFLoader().load(
+      "/models/pickle-garden.glb",
+      ({ scene }) => {
+        scene.traverse((object) => {
+          if (object instanceof THREE.Mesh) {
+            object.castShadow = true;
+            object.receiveShadow = true;
+          }
+        });
+        this.court.add(scene);
+      },
+      undefined,
+      (error) =>
+        console.warn("Arena model unavailable; using the court alone.", error),
+    );
 
     this.ball = new THREE.Mesh(
       new THREE.SphereGeometry(0.075, 20, 14),
@@ -225,19 +259,29 @@ export class Stage {
     // A dark blob under the ball: the main cue for where it will land.
     this.ballShadow = new THREE.Mesh(
       new THREE.CircleGeometry(0.11, 18),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4 }),
+      new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        transparent: true,
+        opacity: 0.4,
+      }),
     );
     this.ballShadow.rotation.x = -Math.PI / 2;
     this.ballMarker = new THREE.Mesh(
       new THREE.RingGeometry(0.18, 0.22, 32),
-      new THREE.MeshBasicMaterial({ color: 0x96503f, transparent: true, opacity: 0.7, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        color: 0x96503f,
+        transparent: true,
+        opacity: 0.7,
+        depthWrite: false,
+      }),
     );
     this.ballMarker.rotation.x = -Math.PI / 2;
     this.court.add(this.ball, this.ballShadow, this.ballMarker);
 
     SLOT_COLORS.forEach((color, side) => {
       const character = makeCharacter(this.selectedCharacters[side]);
-      if (side === 0) character.root.rotation.y = 0; // faces -z, towards the net
+      if (side === 0)
+        character.root.rotation.y = 0; // faces -z, towards the net
       else character.root.rotation.y = Math.PI;
       this.characters[side] = character;
       this.court.add(character.root);
@@ -247,6 +291,8 @@ export class Stage {
   }
 
   showCourt(view: CourtView) {
+    this.view = view;
+    this.renderer.domElement.dataset.view = view;
     this.lobby.visible = false;
     this.court.visible = true;
     this.scene.background = new THREE.Color(0xf6f1e7);
@@ -270,54 +316,87 @@ export class Stage {
 
   /** Call when the ball's position was corrected, to blend instead of jump. */
   smoothBallFrom(previous: Vec3, now: Vec3) {
-    this.ballOffset.set(previous[0] - now[0], previous[1] - now[1], previous[2] - now[2]);
+    this.ballOffset.set(
+      previous[0] - now[0],
+      previous[1] - now[1],
+      previous[2] - now[2],
+    );
   }
 
   drawCourt(frame: CourtFrame, dt: number) {
     this.ballOffset.multiplyScalar(Math.exp(-dt * 12));
     this.ball.position.set(...frame.ball).add(this.ballOffset);
-    this.ballShadow.position.set(this.ball.position.x, 0.02, this.ball.position.z);
+    this.ballShadow.position.set(
+      this.ball.position.x,
+      0.02,
+      this.ball.position.z,
+    );
     this.ballShadow.scale.setScalar(1 + this.ball.position.y * 0.25);
     // Marks the current ground projection, not a predicted landing position.
-    this.ballMarker.position.set(this.ball.position.x, 0.025, this.ball.position.z);
+    this.ballMarker.position.set(
+      this.ball.position.x,
+      0.025,
+      this.ball.position.z,
+    );
 
     frame.players.forEach((p, side) => {
       const character = this.characters[side];
-      const { root, torso, shoulder, elbow, freeShoulder, paddle, legs } = character;
+      const { root, torso, shoulder, elbow, freeShoulder, paddle, legs } =
+        character;
       root.visible = !(frame.solo && side === 1);
-      const dx = p.x - root.position.x, dz = p.z - root.position.z;
+      const dx = p.x - root.position.x,
+        dz = p.z - root.position.z;
       const distance = Math.hypot(dx, dz);
       const moving = dt > 0 && distance / dt > 0.15 && distance < 1;
       if (moving) character.stride += distance * 9;
       const step = moving ? Math.sin(character.stride) : 0;
-      legs.forEach((leg, i) => { leg.rotation.x = step * (i === 0 ? 1 : -1) * .65; });
-      const breathing = Math.sin(performance.now() * .003 + side) * .008;
-      root.position.set(p.x, moving ? Math.abs(step) * .045 : breathing, p.z);
-      const power = p.power ?? .5;
-      const t = p.swingAge / (SWING_SECONDS - power * .16);
+      legs.forEach((leg, i) => {
+        leg.rotation.x = step * (i === 0 ? 1 : -1) * 0.65;
+      });
+      const breathing = Math.sin(performance.now() * 0.003 + side) * 0.008;
+      root.position.set(p.x, moving ? Math.abs(step) * 0.045 : breathing, p.z);
+      const power = p.power ?? 0.5;
+      const t = p.swingAge / (SWING_SECONDS - power * 0.16);
       // Wind-up, contact, follow-through, then blend back to ready stance.
-      const envelope = t < 1 ? Math.sin(Math.PI * Math.max(0,t)) : 0;
-      const stroke = t < 1 ? Math.sin(Math.PI * Math.min(1, t / .68)) : 0;
-      const follow = t < 1 ? Math.sin(Math.PI * Math.max(0, (t - .3) / .7)) : 0;
+      const envelope = t < 1 ? Math.sin(Math.PI * Math.max(0, t)) : 0;
+      const stroke = t < 1 ? Math.sin(Math.PI * Math.min(1, t / 0.68)) : 0;
+      const follow =
+        t < 1 ? Math.sin(Math.PI * Math.max(0, (t - 0.3) / 0.7)) : 0;
       const direction = p.kind === "backhand" ? -1 : 1;
-      const amplitude = .65 + power * .55;
-      torso.rotation.set(moving ? .08 : 0, direction * (stroke * -.45 + follow * .7) * amplitude, moving ? -dx / Math.max(distance,.01) * .06 : 0);
-      torso.position.y = .65 - envelope * .04;
-      freeShoulder.rotation.set(step * -.3 + envelope * .45, -direction * envelope * .35, -.15 - envelope * .35);
-      shoulder.rotation.set(.2, -.25, -.1);
-      elbow.rotation.set(.3, 0, 0);
+      const amplitude = 0.65 + power * 0.55;
+      torso.rotation.set(
+        moving ? 0.08 : 0,
+        direction * (stroke * -0.45 + follow * 0.7) * amplitude,
+        moving ? (-dx / Math.max(distance, 0.01)) * 0.06 : 0,
+      );
+      torso.position.y = 0.65 - envelope * 0.04;
+      freeShoulder.rotation.set(
+        step * -0.3 + envelope * 0.45,
+        -direction * envelope * 0.35,
+        -0.15 - envelope * 0.35,
+      );
+      shoulder.rotation.set(0.2, -0.25, -0.1);
+      elbow.rotation.set(0.3, 0, 0);
       if (t < 1) {
-        if (p.kind === "lob") shoulder.rotation.x += (stroke * -.6 + follow * 1.4) * amplitude;
-        else if (p.kind === "smash") shoulder.rotation.x += (stroke * 2.3 - follow * .8) * amplitude;
-        else shoulder.rotation.y += direction * (stroke * -1.35 + follow * 2.2) * amplitude;
-        elbow.rotation.x += envelope * .55;
-        elbow.rotation.y = direction * (stroke * -.5 + follow * .45);
-        paddle.rotation.set(-Math.PI/2 + envelope * .4, 0, direction * follow * .3);
-        legs[side === 0 ? 1 : 0].rotation.x += envelope * .2;
+        if (p.kind === "lob")
+          shoulder.rotation.x += (stroke * -0.6 + follow * 1.4) * amplitude;
+        else if (p.kind === "smash")
+          shoulder.rotation.x += (stroke * 2.3 - follow * 0.8) * amplitude;
+        else
+          shoulder.rotation.y +=
+            direction * (stroke * -1.35 + follow * 2.2) * amplitude;
+        elbow.rotation.x += envelope * 0.55;
+        elbow.rotation.y = direction * (stroke * -0.5 + follow * 0.45);
+        paddle.rotation.set(
+          -Math.PI / 2 + envelope * 0.4,
+          0,
+          direction * follow * 0.3,
+        );
+        legs[side === 0 ? 1 : 0].rotation.x += envelope * 0.2;
       } else {
         const q = frame.paddles[side];
         if (q) setFromPhone(paddle, q);
-        else paddle.rotation.set(-Math.PI / 2 + .5, 0, 0);
+        else paddle.rotation.set(-Math.PI / 2 + 0.5, 0, 0);
       }
     });
   }
@@ -327,6 +406,33 @@ export class Stage {
       this.swingKick[slot] = Math.max(0, kick - dt * 3);
       this.lobbyPaddles[slot].parent!.position.z = -kick * 0.8;
     });
-    this.renderer.render(this.scene, this.camera);
+    const w = this.renderer.domElement.clientWidth,
+      h = this.renderer.domElement.clientHeight;
+    if (this.court.visible && this.view === "split") {
+      this.renderer.setScissorTest(true);
+      this.splitCameras.forEach((camera, side) => {
+        const left = side === 0 ? 0 : Math.floor(w / 2);
+        const width = side === 0 ? Math.floor(w / 2) : w - left;
+        camera.aspect = width / Math.max(1, h);
+        // Keep the whole court width visible even in narrow split panes.
+        camera.fov = Math.max(
+          50,
+          THREE.MathUtils.radToDeg(2 * Math.atan(0.48 / camera.aspect)),
+        );
+        camera.updateProjectionMatrix();
+        const sign = side === 0 ? 1 : -1;
+        camera.position.set(0, 6.4, sign * 14.6);
+        camera.lookAt(0, 0.9, -sign * 1.5);
+        this.renderer.setViewport(left, 0, width, h);
+        this.renderer.setScissor(left, 0, width, h);
+        this.renderer.render(this.scene, camera);
+      });
+      this.renderer.setScissorTest(false);
+    } else {
+      this.renderer.setViewport(0, 0, w, h);
+      this.camera.aspect = w / Math.max(1, h);
+      this.camera.updateProjectionMatrix();
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 }

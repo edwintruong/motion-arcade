@@ -1,5 +1,14 @@
 import { afterAll, afterEach, expect, test } from "vitest";
-import { closeBrowser, closePages, newContext, openHost, openPhone, point, shot, swing } from "./helpers";
+import {
+  closeBrowser,
+  closePages,
+  newContext,
+  openHost,
+  openPhone,
+  point,
+  shot,
+  swing,
+} from "./helpers";
 
 afterEach(closePages);
 afterAll(closeBrowser);
@@ -43,10 +52,14 @@ test("swinging the phone shows one swing with its power on the computer", async 
   const phone = await openPhone(host.code);
   await swing(phone.page, "left", 1100);
   await host.page.waitForSelector("text=/Thuận tay · lực \\d+%/");
-  const hard = Number((await host.page.textContent(".phone .swing"))!.match(/(\d+)%/)![1]);
+  const hard = Number(
+    (await host.page.textContent(".phone .swing"))!.match(/(\d+)%/)![1],
+  );
   await swing(phone.page, "right", 500);
   await host.page.waitForSelector("text=/Trái tay · lực \\d+%/");
-  const gentle = Number((await host.page.textContent(".phone .swing"))!.match(/(\d+)%/)![1]);
+  const gentle = Number(
+    (await host.page.textContent(".phone .swing"))!.match(/(\d+)%/)![1],
+  );
   expect(hard).toBeGreaterThan(gentle + 30);
   await phone.page.waitForSelector("text=/Trái tay · lực/");
   await shot(host.page, "04-swing");
@@ -56,7 +69,12 @@ test("a device whose motion sensors cannot be used gets guidance and tap buttons
   const host = await openHost();
   const phone = await openPhone(host.code, { sensors: false });
   await phone.page.click("[data-act=enable]");
-  await phone.page.waitForSelector("text=Tạm thời dùng các nút bên dưới");
+  await phone.page.waitForFunction(() =>
+    /Chưa nhận đủ|Chưa được cấp quyền/.test(
+      document.querySelector(".sensor-help")?.textContent ?? "",
+    ),
+  );
+  await phone.page.click("[data-act=buttons]");
   await phone.page.click("[data-swing=lob]");
   await host.page.waitForSelector("text=/Lốp · lực 60%/");
 });

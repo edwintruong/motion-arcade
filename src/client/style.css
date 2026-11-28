@@ -215,3 +215,41 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
   .lineup { position:static; font-size:.75rem; }
   .roster-heading h2 { font-size:1.5rem; }
 }
+
+.view-choice { pointer-events:auto; font-size:.85rem; }
+.view-choice select { padding:.5rem; border:1px solid #cbbca5; border-radius:10px; background:#fffaf1; color:#50473b; }
+.view-labels { position:absolute; inset:0; pointer-events:none; display:flex; }
+.view-labels[hidden] { display:none; }
+.view-label { width:50%; padding-top:115px; text-align:center; color:#9b4934; font-weight:bold; }
+.view-label + .view-label { border-left:2px solid #b8b1a5; color:#426c51; }
+.pairing { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+.pair-card { display:grid; justify-items:center; gap:8px; background:#fffaf2; border:2px solid #c76b50; border-radius:16px; padding:14px; min-width:190px; }
+.pair-card[data-slot="1"] { border-color:#7a9c83; }
+.pair-card a { color:#4a5742; font-weight:600; }
+.seat-status { max-width:220px; overflow-wrap:anywhere; }
+.setup-state { padding:12px; background:#f3ebda; border-radius:12px; text-align:center; }
+.controller-settings { width:100%; max-width:440px; display:grid; gap:12px; padding:16px; background:#fffaf2; border:1px solid #dfd1bb; border-radius:18px; }
+.controller-settings[hidden] { display:none; }
+.controller-settings label { display:grid; gap:5px; text-align:left; }
+.controller-settings input,.controller-settings select { width:100%; min-width:0; font:inherit; padding:10px; border:1px solid #cfbfa7; border-radius:10px; }
+.controller-settings .identity { border-left:5px solid #c76b50; padding:8px; }
+.controller-settings .identity[data-slot="1"] { border-color:#7a9c83; }
+.readiness { min-height:2.5em; }
+.lobby { grid-template-rows:auto auto auto auto auto; align-content:start; }
+.lobby header { grid-column:1; grid-row:1; }
+.lobby .pairing { grid-column:1; grid-row:2; justify-content:flex-start; }
+.lobby .phones { grid-row:3; margin-top:0; }
+.lobby .setup-state { grid-column:1; grid-row:4; }
+.lobby .menu { grid-row:1 / 5; align-self:start; }
+.controller { justify-content:flex-start; }
+.controller-settings input { font:inherit; letter-spacing:normal; text-transform:none; }
+.topbar { gap:12px; flex-wrap:wrap; }
+.game .scoreboard { margin-top:0; }
+.view-labels { pointer-events:none !important; }
+@media(max-width:800px) { .lobby .pairing { justify-content:center; } .view-choice { font-size:.7rem; } }
+
+.profile-options[open] > :not(summary) { margin-top:12px; }
+.profile-options summary,.holding-guide summary { cursor:pointer; padding:8px; color:#5c684b; font-weight:600; }
+.profile-options button { width:100%; }
+.game .topbar,.game .hud,.game .paused { z-index:2; }
+.game .view-labels { z-index:1; }

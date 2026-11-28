@@ -1,6 +1,15 @@
 import { afterAll, afterEach, expect, test } from "vitest";
 import { BASE } from "./server";
-import { closeBrowser, closePages, newContext, openHost, openPhone, shot, swing } from "./helpers";
+import {
+  closeBrowser,
+  closePages,
+  newContext,
+  openHost,
+  openPhone,
+  shot,
+  swing,
+  readyButtons,
+} from "./helpers";
 
 afterEach(closePages);
 afterAll(closeBrowser);
@@ -8,6 +17,7 @@ afterAll(closeBrowser);
 test("the phone explains how to hold and swing it before play", async () => {
   const host = await openHost();
   const phone = await openPhone(host.code, { sensors: false });
+  await phone.page.click(".holding-guide summary");
   await phone.page.waitForSelector("text=Cầm điện thoại như cán vợt");
   await phone.page.waitForSelector("text=Căn chỉnh");
 });
@@ -36,7 +46,12 @@ test("the phone asks to keep its screen awake while playing", async () => {
   await page.addInitScript(() => {
     (window as any).wakeLockRequests = 0;
     Object.defineProperty(navigator, "wakeLock", {
-      value: { request: async () => ((window as any).wakeLockRequests++, { release: async () => {} }) },
+      value: {
+        request: async () => (
+          (window as any).wakeLockRequests++,
+          { release: async () => {} }
+        ),
+      },
     });
   });
   await page.goto(`${BASE}/?role=controller`);
@@ -49,7 +64,7 @@ test("the phone asks to keep its screen awake while playing", async () => {
 test("two players, one screen: each phone plays its own side of a scored match", async () => {
   const host = await openHost();
   const one = await openPhone(host.code);
-  expect(await host.page.isDisabled("[data-mode=local2]")).toBe(true);
+  expect(await host.page.isEnabled("[data-mode=local2]")).toBe(true); // Setup may open before both phones join.
   const two = await openPhone(host.code);
   await one.page.waitForSelector("text=Bạn là Người chơi 1");
   await two.page.waitForSelector("text=Bạn là Người chơi 2");
@@ -60,9 +75,15 @@ test("two players, one screen: each phone plays its own side of a scored match",
   // Player 2 swinging does nothing on player 1's serve...
   await swing(two.page);
   await host.page.waitForTimeout(300);
-  expect(await host.page.textContent(".banner")).toContain("Người chơi 1 giao bóng");
+  expect(await host.page.textContent(".banner")).toContain(
+    "Người chơi 1 giao bóng",
+  );
   // ...player 1 serves, player 2 never returns it: player 1 scores.
-  for (let i = 0; i < 10 && (await host.page.textContent(".banner"))!.includes("giao bóng"); i++)
+  for (
+    let i = 0;
+    i < 10 && (await host.page.textContent(".banner"))!.includes("giao bóng");
+    i++
+  )
     await swing(one.page);
   await host.page.waitForSelector("text=Người chơi 2 không đỡ được bóng");
   expect(await host.page.textContent("[data-points='0']")).toBe("1");
@@ -71,7 +92,7 @@ test("two players, one screen: each phone plays its own side of a scored match",
 
 test("a third phone is turned away, and a missing player pauses a two-player match", async () => {
   const host = await openHost();
-  await openPhone(host.code);
+  const one = await openPhone(host.code);
   const two = await openPhone(host.code);
   const context = await newContext();
   const third = await context.newPage();
@@ -81,8 +102,12 @@ test("a third phone is turned away, and a missing player pauses a two-player mat
   await third.waitForSelector("text=Phòng này đã đủ điện thoại");
 
   await host.page.click("[data-mode=local2]");
+  await host.page.waitForSelector(".game:visible");
+  await host.page.waitForSelector(".paused", { state: "hidden" });
   await two.page.goto("about:blank");
-  await host.page.waitForSelector("text=Điện thoại của Người chơi 2 mất kết nối");
+  await host.page.waitForSelector(".paused:visible");
   await two.page.goto(`${BASE}/?role=controller`);
+  await one.page.click("[data-act=ready]");
+  await readyButtons(two.page);
   await host.page.waitForSelector(".paused", { state: "hidden" });
 });

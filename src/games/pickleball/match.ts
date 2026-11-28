@@ -1,6 +1,14 @@
 import type { SwingKind } from "../../shared/gestures/swing";
 import type { Vec3 } from "../../shared/quat";
-import { COURT, depthOn, inCourt, inServiceCourt, other, zSign, type Side } from "./court";
+import {
+  COURT,
+  depthOn,
+  inCourt,
+  inServiceCourt,
+  other,
+  zSign,
+  type Side,
+} from "./court";
 import { launchTo, predictLanding, stepBall, type Ball } from "./physics";
 import { newScore, rallyWon, servesFromRight, type Score } from "./scoring";
 
@@ -10,7 +18,12 @@ export interface Swing {
   kind: SwingKind;
 }
 
-export type Reason = "out" | "net" | "double-bounce" | "two-bounce-rule" | "kitchen";
+export type Reason =
+  | "out"
+  | "net"
+  | "double-bounce"
+  | "two-bounce-rule"
+  | "kitchen";
 export type Phase = "serve" | "rally" | "point-over" | "match-over";
 
 export type MatchEvent =
@@ -80,7 +93,8 @@ const SERVE_DELAY = 0.9;
 const POINT_PAUSE = 2.2;
 const FEED_DELAY = 1;
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const clamp = (v: number, lo: number, hi: number) =>
+  Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
@@ -110,7 +124,10 @@ export class Match {
   private opts: Required<MatchOptions>;
   private events: MatchEvent[] = [];
   private carry = 0;
-  private movement = [{ x: 0, y: 0, until: 0 }, { x: 0, y: 0, until: 0 }];
+  private movement = [
+    { x: 0, y: 0, until: 0 },
+    { x: 0, y: 0, until: 0 },
+  ];
   private remotePosition: ({ x: number; z: number } | undefined)[] = [];
 
   constructor(options: MatchOptions) {
@@ -142,8 +159,62 @@ export class Match {
     this.startServe();
   }
 
+  /** A checkpoint contains simulation state, never pending device input. */
+  snapshot() {
+    return { version: 1, state: structuredClone(this.state), time: this.time };
+  }
+
+  restore(value: unknown): boolean {
+    if (!value || typeof value !== "object") return false;
+    const v = value as ReturnType<Match["snapshot"]>;
+    const s = v.state;
+    const finite = (x: unknown): x is number =>
+      typeof x === "number" && Number.isFinite(x);
+    const vector = (x: unknown) =>
+      Array.isArray(x) && x.length === 3 && x.every(finite);
+    const side = (x: unknown) => x === 0 || x === 1;
+    if (
+      v.version !== 1 ||
+      !finite(v.time) ||
+      !s ||
+      !["serve", "rally", "point-over", "match-over"].includes(s.phase) ||
+      !finite(s.phaseTime) ||
+      !s.score ||
+      !Array.isArray(s.score.points) ||
+      s.score.points.length !== 2 ||
+      !s.score.points.every((x) => Number.isInteger(x) && x >= 0) ||
+      !side(s.score.server) ||
+      !(s.score.winner === null || side(s.score.winner)) ||
+      !s.ball ||
+      !vector(s.ball.p) ||
+      !vector(s.ball.v) ||
+      !(s.lastHitter === null || side(s.lastHitter)) ||
+      ![s.bounces, s.shots, s.rallies].every(
+        (x) => Number.isInteger(x) && x >= 0,
+      ) ||
+      !Array.isArray(s.players) ||
+      s.players.length !== 2 ||
+      !s.players.every(
+        (p) =>
+          p &&
+          [p.x, p.z, p.swingAge, p.power].every(finite) &&
+          ["forehand", "backhand", "lob", "smash"].includes(p.kind),
+      )
+    )
+      return false;
+    Object.assign(this.state, structuredClone(s));
+    this.time = v.time;
+    this.carry = 0;
+    this.events = [];
+    this.remotePosition = [];
+    this.movement.forEach((m) => (m.until = 0));
+    return true;
+  }
+
   restart() {
-    this.movement.forEach(m => { m.until = 0; });
+    this.movement.forEach((m) => {
+      m.until = 0;
+    });
     this.remotePosition = [];
     this.state.score = newScore(0);
     this.state.rallies = 0;
@@ -154,15 +225,27 @@ export class Match {
   move(side: Side, x: number, y: number) {
     if (!this.owns(side) || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const length = Math.max(1, Math.hypot(x, y));
-    this.movement[side] = { x: x / length, y: y / length, until: this.time + 0.25 };
+    this.movement[side] = {
+      x: x / length,
+      y: y / length,
+      until: this.time + 0.25,
+    };
   }
 
   canHit(side: Side) {
     const s = this.state;
     if (s.phase === "serve")
-      return this.opts.mode === "match" && s.score.server === side && s.phaseTime >= SERVE_DELAY;
-    return this.aim(side).inReach && (this.opts.mode === "practice" || s.bounces > 0 ||
-      (s.shots > 2 && Math.abs(s.players[side].z) >= COURT.kitchen));
+      return (
+        this.opts.mode === "match" &&
+        s.score.server === side &&
+        s.phaseTime >= SERVE_DELAY
+      );
+    return (
+      this.aim(side).inReach &&
+      (this.opts.mode === "practice" ||
+        s.bounces > 0 ||
+        (s.shots > 2 && Math.abs(s.players[side].z) >= COURT.kitchen))
+    );
   }
 
   applyRemotePlayer(side: Side, x: number, z: number) {
@@ -182,7 +265,10 @@ export class Match {
       lastHitter !== side &&
       Math.hypot(ball.p[0] - me.x, ball.p[2] - me.z) <= REACH &&
       ball.p[1] <= MAX_CONTACT_HEIGHT;
-    return { inReach, timing: ((me.z - ball.p[2]) * zSign(side)) / TIMING_SPAN };
+    return {
+      inReach,
+      timing: ((me.z - ball.p[2]) * zSign(side)) / TIMING_SPAN,
+    };
   }
 
   swing(side: Side, swing: Swing) {
@@ -190,7 +276,9 @@ export class Match {
     if (!this.opts.owns(side)) return;
     if (s.phase === "serve") {
       const mayServe =
-        this.opts.mode === "match" && side === s.score.server && s.phaseTime >= SERVE_DELAY;
+        this.opts.mode === "match" &&
+        side === s.score.server &&
+        s.phaseTime >= SERVE_DELAY;
       if (mayServe) this.serve(side, swing);
       return;
     }
@@ -208,7 +296,8 @@ export class Match {
     if (this.opts.mode === "match" && s.bounces === 0) {
       // Volleys: not before the serve and its return have bounced, never from the kitchen.
       if (s.shots <= 2) return this.endRally(other(side), "two-bounce-rule");
-      if (Math.abs(me.z) < COURT.kitchen) return this.endRally(other(side), "kitchen");
+      if (Math.abs(me.z) < COURT.kitchen)
+        return this.endRally(other(side), "kitchen");
     }
 
     const dir = -zSign(side); // towards the opponent
@@ -233,7 +322,13 @@ export class Match {
   }
 
   /** Online: the opponent's computer reports their hit. */
-  applyRemoteHit(hit: { side: Side; kind: SwingKind; power: number; ball: Ball; shot: number }) {
+  applyRemoteHit(hit: {
+    side: Side;
+    kind: SwingKind;
+    power: number;
+    ball: Ball;
+    shot: number;
+  }) {
     const s = this.state;
     s.phase = "rally";
     s.ball = { p: [...hit.ball.p], v: [...hit.ball.v] };
@@ -280,7 +375,8 @@ export class Match {
 
     if (s.phase === "serve") {
       this.holdBall();
-      if (this.opts.mode === "practice" && s.phaseTime >= FEED_DELAY) this.feed();
+      if (this.opts.mode === "practice" && s.phaseTime >= FEED_DELAY)
+        this.feed();
       return;
     }
     if (s.phase === "match-over") return;
@@ -315,7 +411,8 @@ export class Match {
 
   /** x of the spot `side` serves from at the current score. */
   private serveX(side: Side) {
-    const right = this.opts.mode === "practice" || servesFromRight(this.state.score);
+    const right =
+      this.opts.mode === "practice" || servesFromRight(this.state.score);
     // Looking at the net, side 0's right is +x and side 1's is -x.
     return 1.5 * zSign(side) * (right ? 1 : -1);
   }
@@ -324,7 +421,10 @@ export class Match {
   private servePositions(): [Vec3, Vec3] {
     const { server } = this.state.score;
     const x = this.serveX(server);
-    const spots: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
+    const spots: [Vec3, Vec3] = [
+      [0, 0, 0],
+      [0, 0, 0],
+    ];
     spots[server] = [x, 0, zSign(server) * (COURT.halfLength + 0.3)];
     spots[other(server)] = [-x, 0, zSign(other(server)) * 6];
     return spots;
@@ -356,7 +456,10 @@ export class Match {
     }
     const side = s.score.server;
     const me = s.players[side];
-    s.ball = { p: [me.x + 0.35 * zSign(side), 0.9, me.z - 0.3 * zSign(side)], v: [0, 0, 0] };
+    s.ball = {
+      p: [me.x + 0.35 * zSign(side), 0.9, me.z - 0.3 * zSign(side)],
+      v: [0, 0, 0],
+    };
   }
 
   private serve(side: Side, swing: Swing) {
@@ -367,7 +470,12 @@ export class Match {
     me.power = clamp(swing.power, 0, 1);
     const power = clamp(swing.power, 0, 1);
     const depth = 3.4 + 2.8 * power + Math.max(0, power - 0.92) * 10;
-    const v = launchTo(s.ball.p, -this.serveX(side), -zSign(side) * depth, lerp(1.5, 1.05, power));
+    const v = launchTo(
+      s.ball.p,
+      -this.serveX(side),
+      -zSign(side) * depth,
+      lerp(1.5, 1.05, power),
+    );
     s.phase = "rally";
     s.phaseTime = 0;
     this.launch(side, { power, kind: "forehand" }, v);
@@ -413,7 +521,12 @@ export class Match {
     this.finishRally(winner, reason, score);
   }
 
-  private finishRally(winner: Side, reason: Reason, score: Score, remote = false) {
+  private finishRally(
+    winner: Side,
+    reason: Reason,
+    score: Score,
+    remote = false,
+  ) {
     const s = this.state;
     s.score = score;
     s.phase = "point-over";
@@ -467,24 +580,50 @@ export class Match {
         }
       } else {
         x = ball.p[0] + ball.v[0] * 0.15;
-        z = sign * clamp(depthOn(side, ball.p) + ball.v[2] * sign * 0.15, 0.5, COURT.halfLength + 2.5);
+        z =
+          sign *
+          clamp(
+            depthOn(side, ball.p) + ball.v[2] * sign * 0.15,
+            0.5,
+            COURT.halfLength + 2.5,
+          );
       }
       x = clamp(x, -COURT.halfWidth - 1.5, COURT.halfWidth + 1.5);
     }
 
     // Always chase the ball. Motion adjusts the stance, not the obligation to run.
     // As the ball arrives, shrink the adjustment to keep it within paddle reach.
-    if ((s.phase === "rally" || s.phase === "serve") && input.until > this.time) {
+    if (
+      (s.phase === "rally" || s.phase === "serve") &&
+      input.until > this.time
+    ) {
       const receiving = s.phase === "rally" && s.lastHitter !== side;
-      const close = receiving && (s.bounces > 0 || Math.hypot(s.ball.p[0] - me.x, s.ball.p[2] - me.z) < 3);
-      const adjustment = close ? .2 : .9;
-      x = clamp(x + input.x * sign * adjustment, -COURT.halfWidth - 1.5, COURT.halfWidth + 1.5);
-      const minDepth = s.bounces === 0 ? COURT.kitchen + .25 : .5;
-      z = sign * clamp(z * sign + input.y * adjustment * .6, minDepth, COURT.halfLength + 2.5);
-      if (s.phase === "serve" && this.opts.mode === "match" && side === s.score.server) {
+      const close =
+        receiving &&
+        (s.bounces > 0 ||
+          Math.hypot(s.ball.p[0] - me.x, s.ball.p[2] - me.z) < 3);
+      const adjustment = close ? 0.2 : 0.9;
+      x = clamp(
+        x + input.x * sign * adjustment,
+        -COURT.halfWidth - 1.5,
+        COURT.halfWidth + 1.5,
+      );
+      const minDepth = s.bounces === 0 ? COURT.kitchen + 0.25 : 0.5;
+      z =
+        sign *
+        clamp(
+          z * sign + input.y * adjustment * 0.6,
+          minDepth,
+          COURT.halfLength + 2.5,
+        );
+      if (
+        s.phase === "serve" &&
+        this.opts.mode === "match" &&
+        side === s.score.server
+      ) {
         const boxSign = Math.sign(this.serveX(side));
-        x = boxSign * clamp(x * boxSign, .3, COURT.halfWidth - .3);
-        z = sign * Math.max(COURT.halfLength + .3, z * sign);
+        x = boxSign * clamp(x * boxSign, 0.3, COURT.halfWidth - 0.3);
+        z = sign * Math.max(COURT.halfLength + 0.3, z * sign);
       }
     }
 

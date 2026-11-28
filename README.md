@@ -44,6 +44,10 @@ New-NetFirewallRule -DisplayName "Motion Arcade dev" -Direction Inbound -Protoco
 
 Cách đưa lên web lâu dài: xem [docs/DEPLOY.md](docs/DEPLOY.md). Bản đã deploy cài được về máy tính như một ứng dụng (PWA) từ nút cài đặt của trình duyệt.
 
+## Hai người chơi
+
+Xem [hướng dẫn multiplayer](docs/MULTIPLAYER.md) để ghép hai tay cầm, chọn chia đôi màn hình, đấu trên hai máy tính và khôi phục trận sau mất kết nối.
+
 ## Cách chơi
 
 1. Cầm điện thoại như cán vợt, bấm **Bật cảm biến chuyển động**.

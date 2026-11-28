@@ -1,0 +1,85 @@
+import { DEFAULT_CHARACTERS, isCharacterId } from "./characters";
+
+export interface PlayerProfile {
+  name: string;
+  character: string;
+  leftHanded: boolean;
+  sensitivity: number;
+}
+export interface ControllerStatus {
+  input: "none" | "sensors" | "buttons";
+  calibrated: boolean;
+  tested: boolean;
+  ready: boolean;
+}
+export interface LobbyPlayer {
+  slot: number;
+  connected: boolean;
+  profile: PlayerProfile;
+  status: ControllerStatus;
+}
+export type GamePhase = "lobby" | "countdown" | "playing" | "paused";
+export interface GameInfo {
+  id: string;
+  kind: "local2" | "online";
+  side: 0 | 1;
+  phase: GamePhase;
+  revision: number;
+  countdownMs: number;
+  waitMs: number;
+  snapshot?: unknown;
+}
+export interface LobbyState {
+  players: LobbyPlayer[];
+  opponent?: LobbyPlayer;
+  game?: GameInfo;
+  accepting: boolean;
+}
+export const idleController = (): ControllerStatus => ({
+  input: "none",
+  calibrated: false,
+  tested: false,
+  ready: false,
+});
+export const defaultProfile = (slot: number): PlayerProfile => ({
+  name: `Người chơi ${slot + 1}`,
+  character: DEFAULT_CHARACTERS[slot === 1 ? 1 : 0],
+  leftHanded: false,
+  sensitivity: 1,
+});
+export function parseProfile(value: unknown): PlayerProfile | null {
+  if (!value || typeof value !== "object") return null;
+  const p = value as Record<string, unknown>;
+  if (
+    typeof p.name !== "string" ||
+    !isCharacterId(p.character) ||
+    typeof p.leftHanded !== "boolean" ||
+    typeof p.sensitivity !== "number" ||
+    !Number.isFinite(p.sensitivity)
+  )
+    return null;
+  return {
+    name: p.name.trim().slice(0, 24) || "Người chơi",
+    character: p.character,
+    leftHanded: p.leftHanded,
+    sensitivity: Math.max(0.6, Math.min(1.6, p.sensitivity)),
+  };
+}
+export function parseStatus(value: unknown): ControllerStatus | null {
+  if (!value || typeof value !== "object") return null;
+  const s = value as Record<string, unknown>;
+  if (
+    !["none", "sensors", "buttons"].includes(String(s.input)) ||
+    ["calibrated", "tested", "ready"].some((key) => typeof s[key] !== "boolean")
+  )
+    return null;
+  const status = s as unknown as ControllerStatus;
+  return {
+    ...status,
+    ready:
+      status.ready &&
+      status.tested &&
+      (status.input === "buttons" ||
+        (status.input === "sensors" && status.calibrated)),
+  };
+}

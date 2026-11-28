@@ -1,11 +1,20 @@
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import {
+  chromium,
+  type Browser,
+  type BrowserContext,
+  type Page,
+} from "playwright";
 import { BASE } from "./server";
 
 let browser: Browser | undefined;
 
 export async function launch() {
   browser ??= await chromium.launch({
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+    args: [
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--ignore-gpu-blocklist",
+    ],
   });
   return browser;
 }
@@ -13,7 +22,9 @@ export async function launch() {
 const contexts: BrowserContext[] = [];
 
 /** A fresh browser profile, closed again by `closePages`. */
-export async function newContext(options: Parameters<Browser["newContext"]>[0] = {}) {
+export async function newContext(
+  options: Parameters<Browser["newContext"]>[0] = {},
+) {
   const context = await (await launch()).newContext(options);
   contexts.push(context);
   return context;
@@ -36,13 +47,18 @@ export async function openHost(query = "") {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(`${BASE}/?role=host${query}`);
-  await page.waitForFunction(() => /^[A-Z2-9]{4}$/.test(document.querySelector(".code")?.textContent ?? ""));
+  await page.waitForFunction(() =>
+    /^[A-Z2-9]{4}$/.test(document.querySelector(".code")?.textContent ?? ""),
+  );
   const code = (await page.textContent(".code"))!;
   return { page, code, errors, context };
 }
 
 /** A phone: joins the room and turns on its (simulated) motion sensors. */
-export async function openPhone(code: string, options: { sensors?: boolean } = {}) {
+export async function openPhone(
+  code: string,
+  options: { sensors?: boolean; ready?: boolean } = {},
+) {
   const context = await newContext({
     viewport: { width: 390, height: 780 },
     hasTouch: true,
@@ -50,26 +66,68 @@ export async function openPhone(code: string, options: { sensors?: boolean } = {
   });
   const page = await context.newPage();
   await page.goto(`${BASE}/?role=controller`);
-  await page.fill("input", code);
+  await page.fill("input[name=code]", code);
   await page.click("form button");
   await page.waitForSelector("[data-act=enable]:visible");
   if (options.sensors ?? true) {
-    await context.grantPermissions(["accelerometer", "gyroscope", "magnetometer"]);
+    await context.grantPermissions([
+      "accelerometer",
+      "gyroscope",
+      "magnetometer",
+    ]);
     await page.click("[data-act=enable]");
+    await page.evaluate(() => {
+      const sim = window as typeof window & {
+        simAngles?: number[];
+        simSwing?: boolean;
+      };
+      sim.simAngles = [0, 0, 0];
+      setInterval(() => {
+        const [alpha, beta, gamma] = sim.simAngles!;
+        dispatchEvent(
+          Object.assign(new Event("deviceorientation"), { alpha, beta, gamma }),
+        );
+        if (!sim.simSwing)
+          dispatchEvent(
+            Object.assign(new Event("devicemotion"), {
+              rotationRate: { alpha: 0, beta: 0, gamma: 0 },
+              interval: 16,
+            }),
+          );
+      }, 32);
+    });
     // A real phone starts streaming orientation as soon as it is allowed to.
     await point(page, 0, 0, 0);
     await page.waitForSelector("[data-act=calibrate]:visible");
+    await page.click("[data-act=calibrate]");
+    if (options.ready ?? true) {
+      await swing(page);
+      await page.click("[data-act=ready]");
+    }
   }
   return { page, context };
 }
 
 /** Holds the phone at the given device-orientation angles. */
-export async function point(page: Page, alpha: number, beta: number, gamma: number, ms = 300) {
+export async function point(
+  page: Page,
+  alpha: number,
+  beta: number,
+  gamma: number,
+  ms = 300,
+) {
   await page.evaluate(
     async ([alpha, beta, gamma, ms]) => {
+      (window as typeof window & { simAngles?: number[] }).simAngles = [
+        alpha,
+        beta,
+        gamma,
+      ];
       const end = performance.now() + ms;
       while (performance.now() < end) {
-        dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha, beta, gamma }));
+        dispatchEvent(
+          Object.assign(new Event("deviceorientation"), { alpha, beta, gamma }),
+        );
         await new Promise((r) => setTimeout(r, 16));
       }
     },
@@ -86,16 +144,27 @@ export type Axis = "left" | "right" | "up" | "down";
  */
 export async function swing(page: Page, direction: Axis = "left", peak = 900) {
   // Device axes with the phone flat: z is up, x is to the right.
-  const axis = { left: [0, 0, 1], right: [0, 0, -1], up: [1, 0, 0], down: [-1, 0, 0] }[direction];
+  const axis = {
+    left: [0, 0, 1],
+    right: [0, 0, -1],
+    up: [1, 0, 0],
+    down: [-1, 0, 0],
+  }[direction];
   await page.evaluate(
     async ([axis, peak]) => {
+      const sim = window as typeof window & { simSwing?: boolean };
+      sim.simSwing = true;
       const [x, y, z] = axis as number[];
       for (let t = 0; t <= 300; t += 16) {
         const u = (t - 150) / 50;
         const speed = (peak as number) * Math.exp(-0.5 * u * u);
         dispatchEvent(
-          new DeviceMotionEvent("devicemotion", {
-            rotationRate: { beta: x * speed, gamma: y * speed, alpha: z * speed },
+          Object.assign(new Event("devicemotion"), {
+            rotationRate: {
+              beta: x * speed,
+              gamma: y * speed,
+              alpha: z * speed,
+            },
             interval: 16,
           }),
         );
@@ -103,9 +172,15 @@ export async function swing(page: Page, direction: Axis = "left", peak = 900) {
       }
       // The arm comes to rest before the next swing.
       for (let i = 0; i < 20; i++) {
-        dispatchEvent(new DeviceMotionEvent("devicemotion", { rotationRate: { alpha: 0, beta: 0, gamma: 0 }, interval: 16 }));
+        dispatchEvent(
+          Object.assign(new Event("devicemotion"), {
+            rotationRate: { alpha: 0, beta: 0, gamma: 0 },
+            interval: 16,
+          }),
+        );
         await new Promise((r) => setTimeout(r, 16));
       }
+      sim.simSwing = false;
     },
     [axis, peak] as const,
   );
@@ -114,4 +189,12 @@ export async function swing(page: Page, direction: Axis = "left", peak = 900) {
 export const SHOTS = process.env.E2E_SHOTS;
 export async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
+}
+
+export async function readyButtons(page: Page) {
+  if (await page.isVisible("[data-act=buttons]"))
+    await page.click("[data-act=buttons]");
+  await page.click("[data-swing=forehand]");
+  if ((await page.textContent("[data-act=ready]")) === "Sẵn sàng")
+    await page.click("[data-act=ready]");
 }
