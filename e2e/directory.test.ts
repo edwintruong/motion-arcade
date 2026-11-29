@@ -48,10 +48,26 @@ test("two screens pair private controllers, return to the same room and close to
   for (const host of [owner, guest]) {
     const ctx = await newContext(),
       phone = await ctx.newPage();
+    await ctx.addInitScript(() =>
+      localStorage.setItem(
+        "controller-profile",
+        JSON.stringify({
+          name: "Tên cũ",
+          character: "aiko",
+          leftHanded: true,
+          sensitivity: 1.4,
+        }),
+      ),
+    );
     await phone.goto((await host.locator(".pairing a").getAttribute("href"))!);
     await phone.click("[data-act=buttons]");
     await phone.click("[data-swing=forehand]");
     await phone.click("[data-act=ready]");
+    expect(
+      await phone.evaluate(() =>
+        JSON.parse(localStorage.getItem("controller-profile")!),
+      ),
+    ).toMatchObject({ leftHanded: true, sensitivity: 1.4 });
     phones.push(phone);
   }
   await owner.waitForSelector(".game:visible");

@@ -408,7 +408,11 @@ export function showController(app: HTMLElement) {
         pairedToRoom = true;
         seat = { code: msg.code, slot: msg.slot, token };
         if (msg.profile) {
-          profile = msg.profile;
+          profile = {
+            ...profile,
+            name: msg.profile.name,
+            character: msg.profile.character,
+          };
           saveStored("controller-profile", profile, true);
           nameInput.value = profile.name;
           characterInput.value = profile.character;

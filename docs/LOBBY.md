@@ -42,3 +42,5 @@ Modal ủng hộ là tùy chọn. Ảnh gốc được phục vụ từ
 `src/client/public/support/developer-qr.png`; không sinh lại hoặc chỉnh sửa mã ngân hàng.
 Nếu chưa có ảnh, modal báo rõ và chỉ cung cấp thông tin tài khoản để sao chép.
 Ảnh gốc hiện đang chờ đường dẫn file từ người dùng.
+
+Kiểm thử và review: [LOBBY-REVIEW.md](LOBBY-REVIEW.md).
