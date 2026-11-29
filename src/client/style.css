@@ -289,3 +289,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .lobby:has(.menu[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(240px, 1fr); }
 .lobby:has(.menu[hidden]) .pairing { grid-column: 2; grid-row: 2 / 5; flex-direction: column; align-items: start; }
 @media(max-width:800px) { .lobby:has(.menu[hidden]) .pairing { align-items: center; } }
+
+.lobby > .online-status { grid-column: 1; }
+@media (max-width: 700px) { .directory-grid > section:has(.join-code) { order: -1; } }

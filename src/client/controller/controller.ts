@@ -8,7 +8,12 @@ import {
   parseProfile,
 } from "../../shared/multiplayer";
 import { readStored, saveStored } from "../storage";
-import { ROOM_CODE_LENGTH, type ErrorReason } from "../../shared/protocol";
+import {
+  ROOM_CODE_LENGTH,
+  PAIR_CODE_LENGTH,
+  isPairCode,
+  type ErrorReason,
+} from "../../shared/protocol";
 import type { ControllerMsg, HostMsg } from "../../shared/messages";
 import type { SwingKind } from "../../shared/gestures/swing";
 import { connect, type Connection } from "../connection";
@@ -36,7 +41,7 @@ export function showController(app: HTMLElement) {
     <h1>Motion Arcade</h1>
     <form data-screen="join">
       <label>Tên của bạn<input name="guest" aria-label="Tên của bạn" required maxlength="24" autocomplete="nickname"></label><p>Nhập mã phòng hoặc mã ghép cá nhân đang hiện trên máy tính</p>
-      <input name="code" maxlength="8" autocomplete="off"
+      <input name="code" maxlength="${PAIR_CODE_LENGTH}" autocomplete="off"
         autocapitalize="characters" spellcheck="false" aria-label="Mã phòng" />
       <button disabled>Vào phòng</button>
     </form>
@@ -124,15 +129,10 @@ export function showController(app: HTMLElement) {
   const pairCode = params.get("pair");
   const requestedSlot =
     params.get("slot") === "1" ? 1 : params.get("slot") === "0" ? 0 : undefined;
-  if (
-    requestedCode &&
-    (seat?.code !== requestedCode ||
-      (requestedSlot !== undefined && seat?.slot !== requestedSlot))
-  )
-    seat = null;
+  const requestedAnotherRoom =
+    !!seat && !!requestedCode && seat.code !== requestedCode;
   const token = seat?.token ?? crypto.randomUUID();
-  let profile =
-    parseProfile(readStored("controller-profile", true)) ?? guestProfile();
+  let profile = guestProfile();
   const guestInput = $<HTMLInputElement>("input[name=guest]");
   const guestName = readStored("guest-name", true);
   guestInput.value = typeof guestName === "string" ? guestName : "";
@@ -181,6 +181,7 @@ export function showController(app: HTMLElement) {
   });
   for (const el of [nameInput, characterInput, sensitivityInput])
     el.addEventListener("change", () => {
+      rememberName(nameInput.value);
       profile = {
         ...profile,
         name: nameInput.value.trim() || "Người chơi",
@@ -232,7 +233,7 @@ export function showController(app: HTMLElement) {
     joinButton.disabled =
       !online ||
       !guestInput.value.trim() ||
-      ![ROOM_CODE_LENGTH, 8].includes(input.value.trim().length);
+      ![ROOM_CODE_LENGTH, PAIR_CODE_LENGTH].includes(input.value.trim().length);
   };
   input.addEventListener("input", refresh);
   guestInput.addEventListener("input", refresh);
@@ -242,7 +243,7 @@ export function showController(app: HTMLElement) {
     say("Đang vào phòng…");
     rememberName(guestInput.value);
     profile.name = guestInput.value.trim();
-    if (input.value.trim().length === 8)
+    if (isPairCode(input.value))
       conn!.send({ type: "pair-controller", code: input.value, token });
     else
       conn!.send({
@@ -421,7 +422,12 @@ export function showController(app: HTMLElement) {
         saveStored("seat", seat);
         show(paired);
         $(".seat").textContent = `Bạn là Người chơi ${msg.slot + 1}`;
-        say(`Đã kết nối phòng ${msg.code}`, "ok");
+        say(
+          requestedAnotherRoom
+            ? `Bạn vẫn ở phòng ${msg.code}. Bấm Rời phòng trước khi vào phòng khác.`
+            : `Đã kết nối phòng ${msg.code}`,
+          "ok",
+        );
       } else if (msg.type === "host-away") {
         control.ready = false;
         publishStatus();

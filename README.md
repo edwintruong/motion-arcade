@@ -11,9 +11,9 @@ npm install
 npm run dev
 ```
 
-Mở http://localhost:3000 trên máy tính để tạo phòng và lấy mã phòng 4 ký tự. Mở cùng địa chỉ trên điện thoại rồi nhập mã.
+Mở http://localhost:3000, nhập tên rồi tạo hoặc chọn phòng trong sảnh. Một màn hình dùng mã phòng chung 4 ký tự; hai màn hình dùng mã ghép điện thoại riêng trên từng máy tính.
 
-Trang tự chọn giao diện theo thiết bị. Để ép vai, thêm `?role=host` hoặc `?role=controller` vào địa chỉ. Mở tab `?role=controller` trên máy tính cũng chơi được bằng các nút bấm thay cho cú vung, tiện khi chưa có điện thoại.
+Trang gốc là sảnh và gợi ý vai trò theo thiết bị. Để mở thẳng giao diện máy tính/điện thoại, thêm `?role=host` hoặc `?role=controller` vào địa chỉ. Mở tab `?role=controller` trên máy tính cũng chơi được bằng các nút bấm thay cho cú vung, tiện khi chưa có điện thoại.
 
 ## Mở trên điện thoại qua HTTPS
 

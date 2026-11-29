@@ -472,3 +472,121 @@ test("a guest token must explicitly leave before entering another room", async (
   });
   expect(await duplicate.next("room-joined")).toMatchObject({ code: b.code });
 });
+
+test("a live token cannot claim a second seat in the same room", async () => {
+  const { code } = await room();
+  const original = await client(),
+    duplicate = await client();
+  original.send({ type: "join-room", code, token: "same-guest-live-123456" });
+  await original.next("room-joined");
+  duplicate.send({ type: "join-room", code, token: "same-guest-live-123456" });
+  expect(await duplicate.next("error")).toMatchObject({
+    reason: "session-in-use",
+  });
+});
+
+test("a disconnected second computer expires and frees its place for a replacement", async () => {
+  const owner = await client(),
+    guest = await client();
+  owner.send({
+    type: "create-room",
+    token: "expiry-owner-123456",
+    settings: { name: "Vườn", mode: "online", visibility: "public" },
+    profile: defaultProfile(0),
+  });
+  const a = await owner.next("room-created");
+  if (a.type !== "room-created") throw Error();
+  guest.send({
+    type: "create-room",
+    token: "expiry-guest-123456",
+    profile: defaultProfile(1),
+  });
+  await guest.next("room-created");
+  guest.send({ type: "join-match", code: a.code });
+  const b = await guest.next("room-created");
+  if (b.type !== "room-created") throw Error();
+  const phone = await client();
+  phone.send({
+    type: "pair-controller",
+    code: b.pairCode!,
+    token: "expiry-phone-123456",
+  });
+  await phone.next("room-joined");
+  guest.close();
+  await phone.next("host-away");
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
+  expect(await phone.next("room-closed")).toMatchObject({ reason: "left" });
+  const next = await client();
+  next.send({ type: "create-room", token: "replacement-host-123456" });
+  await next.next("room-created");
+  next.send({ type: "join-match", code: a.code });
+  expect(await next.next("match-joined")).toMatchObject({ code: a.code });
+});
+
+test("named rooms remain isolated when one owner closes", async () => {
+  const a = await client(),
+    b = await client();
+  for (const [host, token] of [
+    [a, "isolated-owner-a-1234"],
+    [b, "isolated-owner-b-1234"],
+  ] as const)
+    host.send({
+      type: "create-room",
+      token,
+      settings: { name: "Vườn", mode: "local2", visibility: "public" },
+      profile: defaultProfile(0),
+    });
+  const ca = await a.next("room-created"),
+    cb = await b.next("room-created");
+  if (ca.type !== "room-created" || cb.type !== "room-created") throw Error();
+  const pa = await client(),
+    pb = await client();
+  pa.send({ type: "join-room", code: ca.code, token: "isolated-phone-a-1234" });
+  pb.send({ type: "join-room", code: cb.code, token: "isolated-phone-b-1234" });
+  await pa.next("room-joined");
+  await pb.next("room-joined");
+  a.send({ type: "close-room" });
+  await pa.next("room-closed");
+  pb.send({ type: "to-host", data: { shot: "still-playing" } });
+  expect(await b.next("from-controller")).toMatchObject({
+    data: { shot: "still-playing" },
+  });
+  pb.send({
+    type: "controller-status",
+    profile: defaultProfile(0),
+    status: { input: "buttons", calibrated: false, tested: true, ready: true },
+  });
+  let state = await stateWith(b, "lobby");
+  while (!state.players[0]?.status.ready) state = await stateWith(b, "lobby");
+  expect(state.players[0]?.connected).toBe(true);
+});
+
+test("leaving an online controller preserves the computer's player identity for re-pairing", async () => {
+  const host = await client();
+  host.send({
+    type: "create-room",
+    token: "identity-owner-12345",
+    settings: { name: "Vườn", mode: "online", visibility: "private" },
+    profile: { ...defaultProfile(0), name: "An", character: "aiko" },
+  });
+  const room = await host.next("room-created");
+  if (room.type !== "room-created") throw Error();
+  const phone = await client();
+  phone.send({
+    type: "pair-controller",
+    code: room.pairCode!,
+    token: "identity-phone-12345",
+  });
+  await phone.next("room-joined");
+  phone.send({ type: "leave-room" });
+  await phone.next("room-closed");
+  const replacement = await client();
+  replacement.send({
+    type: "pair-controller",
+    code: room.pairCode!,
+    token: "identity-phone-new-123",
+  });
+  expect(await replacement.next("room-joined")).toMatchObject({
+    profile: { name: "An", character: "aiko" },
+  });
+});

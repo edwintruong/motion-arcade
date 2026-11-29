@@ -1,3 +1,4 @@
+import { PAIR_CODE_LENGTH, isPairCode } from "../shared/protocol";
 import { connect } from "./connection";
 import { guestProfile, rememberName } from "./guest";
 import { readStored } from "./storage";
@@ -16,7 +17,7 @@ export function showDirectory(app: HTMLElement) {
       <label>Ai thấy phòng?<select aria-label="Hiển thị phòng"><option value="public">Công khai trong sảnh</option><option value="private">Riêng tư · chỉ người có mã</option></select></label>
       <button>Tạo phòng</button></form><p>Mở trên máy tính để xem sân, dùng điện thoại làm vợt.</p>
       <a href="?role=host">Tập hoặc chơi với máy →</a></section>
-    <section><h2>Vào bằng mã</h2><form class="join-code"><label>Mã phòng / mã ghép cá nhân<input aria-label="Mã để vào" required minlength="4" maxlength="8" autocapitalize="characters"></label>
+    <section><h2>Vào bằng mã</h2><form class="join-code"><label>Mã phòng / mã ghép cá nhân<input aria-label="Mã để vào" required minlength="4" maxlength="${PAIR_CODE_LENGTH}" autocapitalize="characters"></label>
     <label>Thiết bị này<select aria-label="Thiết bị này"><option value="controller">Điện thoại · tay cầm</option><option value="host">Máy tính · màn hình thứ hai</option></select></label><button>Vào phòng</button></form></section></div>
     <section><h2>Phòng đang mở</h2><p class="directory-status" role="status">Đang kết nối sảnh…</p><div class="room-list"></div></section>
   </section>`;
@@ -63,7 +64,7 @@ export function showDirectory(app: HTMLElement) {
   function join(code: string) {
     const q = new URLSearchParams({ role: device.value });
     q.set(
-      device.value === "host" ? "join" : code.length === 8 ? "pair" : "code",
+      device.value === "host" ? "join" : isPairCode(code) ? "pair" : "code",
       code,
     );
     location.href = `/?${q}`;

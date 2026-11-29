@@ -17,6 +17,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { WebSocket, WebSocketServer } from "ws";
 import {
   MAX_CONTROLLERS,
+  PAIR_CODE_LENGTH,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   type ClientMessage,
@@ -332,6 +333,31 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
     room.accepting = false;
   }
 
+  function resetGame(room: Room) {
+    const g = room.game;
+    if (!g) {
+      broadcast(room);
+      return;
+    }
+    const members = g.rooms,
+      kind = g.kind;
+    endGame(room);
+    newGame(members, kind);
+  }
+  function leaveGuestScreen(room: Room) {
+    const owner = room.parent;
+    if (!owner) return;
+    unlink(room);
+    rooms.delete(room.code);
+    for (const ws of [room.host, ...room.controllers])
+      if (ws) {
+        seats.delete(ws);
+        send(ws, { type: "room-closed", reason: "left" });
+      }
+    owner.accepting = true;
+    broadcast(owner);
+  }
+
   /** A room lives exactly as long as its host; phones can come and go. */
   function leave(ws: WebSocket) {
     const seat = seats.get(ws);
@@ -438,6 +464,8 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
     const reserved = token
       ? room.reservations.findIndex((r) => r?.token === token)
       : -1;
+    if (reserved >= 0 && !free(reserved))
+      return send(ws, { type: "error", reason: "session-in-use" });
     let slot =
       reserved >= 0
         ? reserved
@@ -446,8 +474,6 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
           : 0;
     while (slot < limit && !free(slot)) slot++;
     if (slot >= limit) return send(ws, { type: "error", reason: "room-full" });
-    if (reserved >= 0 && !free(slot))
-      return send(ws, { type: "error", reason: "session-in-use" });
     if (profile && reserved < 0 && !pairing)
       room.players[slot]!.profile = uniqueProfile(room, slot, profile);
     room.controllers[slot] = ws;
@@ -488,27 +514,13 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
         if (!seat) return send(ws, { type: "room-closed", reason: "left" });
         if (seat.slot === "host") {
           if (!seat.room.parent) return closeRoom(seat.room, "owner-left");
-          const owner = seat.room.parent;
-          unlink(seat.room);
-          rooms.delete(seat.room.code);
-          [seat.room.host, ...seat.room.controllers].forEach((c) => {
-            if (c) {
-              seats.delete(c);
-              send(c, { type: "room-closed", reason: "left" });
-            }
-          });
-          owner.accepting = true;
-          broadcast(owner);
+          leaveGuestScreen(seat.room);
         } else {
           leave(ws);
           seat.room.reservations[seat.slot] = undefined;
-          seat.room.players[seat.slot]!.profile = defaultProfile(seat.slot);
-          if (seat.room.game) {
-            const members = seat.room.game.rooms,
-              kind = seat.room.game.kind;
-            endGame(seat.room);
-            newGame(members, kind);
-          } else broadcast(seat.room);
+          if (!seat.room.parent && seat.room.settings?.mode !== "online")
+            seat.room.players[seat.slot]!.profile = defaultProfile(seat.slot);
+          resetGame(seat.room);
           send(ws, { type: "room-closed", reason: "left" });
         }
         directory();
@@ -577,7 +589,10 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
           ownerName: msg.profile?.name,
           pairCode:
             msg.settings?.mode === "online"
-              ? randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase()
+              ? randomUUID()
+                  .replaceAll("-", "")
+                  .slice(0, PAIR_CODE_LENGTH)
+                  .toUpperCase()
               : undefined,
           host: ws,
           controllers: [],
@@ -632,13 +647,7 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
       case "end-game":
         if (seat?.slot !== "host") break;
         if (seat.room.settings || seat.room.parent) {
-          const g = seat.room.game;
-          if (g) {
-            const members = g.rooms,
-              kind = g.kind;
-            endGame(seat.room);
-            newGame(members, kind);
-          }
+          resetGame(seat.room);
           return;
         }
         unlink(seat.room);
@@ -695,7 +704,7 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
           );
           mine.pairCode = randomUUID()
             .replaceAll("-", "")
-            .slice(0, 8)
+            .slice(0, PAIR_CODE_LENGTH)
             .toUpperCase();
           send(ws, {
             type: "room-created",
@@ -732,7 +741,7 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
           return;
         }
         if (room.parent) {
-          handle(room.host, { type: "leave-room" });
+          leaveGuestScreen(room);
           return;
         }
         if (

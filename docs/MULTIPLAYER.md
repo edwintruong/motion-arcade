@@ -4,17 +4,17 @@ Phạm vi được thống nhất: một máy tính + hai điện thoại, hoặ
 
 ## Chơi chung một màn hình
 
-1. Chọn **Hai người · chung một màn hình**.
-2. Mỗi người quét QR vị trí Cam hoặc Xanh bằng điện thoại của mình. Có thể nhập mã phòng thủ công; vị trí còn trống sẽ được gán và hiển thị trên điện thoại.
+1. Trong sảnh, tạo phòng **Một máy tính · hai điện thoại**.
+2. Cả hai quét cùng một QR hoặc nhập cùng mã phòng. Nhập tên; vị trí còn trống tự được gán và hiển thị trên điện thoại.
 3. Trên điện thoại, chỉnh tên, nhân vật, tay thuận và độ nhạy. Chọn cảm biến, căn chỉnh rồi thử vung; hoặc chọn nút bấm và thử một cú đánh.
 4. Cả hai bấm **Sẵn sàng**, game đếm ngược ba giây.
 5. Mặc định chia màn hình trái–phải: mỗi người nhìn sân từ sau lưng nhân vật của mình. Có thể đổi sang **Toàn sân** và quay lại mà không khởi động lại trận.
 
-Tên/màu trên điện thoại, QR và hai vùng hiển thị giúp nhận biết đúng người. Cấu hình riêng được lưu trên thiết bị; thay đổi cấu hình khi đang chơi hủy sẵn sàng và tạm dừng trận. Phần tùy chỉnh thu gọn khi vào trận, có thể mở lại.
+Tên/màu trên điện thoại và hai vùng hiển thị giúp nhận biết đúng người. Cấu hình riêng được lưu trên thiết bị; thay đổi cấu hình khi đang chơi hủy sẵn sàng và tạm dừng trận. Phần tùy chỉnh thu gọn khi vào trận, có thể mở lại.
 
 ## Chơi trên hai máy tính
 
-Mỗi máy tính ghép điện thoại ở vị trí 1 của phòng mình. Một người bấm **Tạo trận**, người kia nhập mã phòng của người tạo rồi bấm **Vào trận**. Phòng chờ hiển thị đối thủ và trạng thái sẵn sàng; hai máy dùng chung bước đếm ngược. Mỗi máy hiển thị toàn màn hình từ phía người chơi của máy đó. Điện thoại vị trí 2 không được điều khiển nhân vật trong trận online.
+Người tạo chọn **Hai máy tính · hai điện thoại**. Máy tính thứ hai chọn phòng trong sảnh hoặc nhập mã phòng. Mỗi máy hiện một mã ghép cá nhân và QR riêng để ghép điện thoại của mình, nhận cùng tên/nhân vật. Phòng chờ hiển thị đối thủ và trạng thái sẵn sàng. Mỗi máy nhìn dọc sân từ phía người chơi của máy đó. Xem thêm [sảnh và vòng đời phòng](LOBBY.md).
 
 ## Mất kết nối
 
@@ -22,9 +22,9 @@ Server điều phối trạng thái phòng chờ, đếm ngược, thi đấu v�
 
 - Ghế điện thoại được giữ bằng mã phiên riêng, không cho người khác lấy ghế trong trận đang chờ.
 - Trong 60 giây, nối lại bằng cùng tab/trình duyệt sẽ trở về phòng và đúng ghế. Tay cầm phải kiểm tra lại trước khi xác nhận.
-- Sau thời gian chờ, máy còn kết nối có thể chọn **Chờ thêm 60 giây** hoặc **Về phòng chờ**. Không tự xử thua.
+- Nếu chủ phòng mất kết nối quá 60 giây, phòng đóng và các thiết bị về sảnh có lý do. Chờ thêm tay cầm không kéo dài thời gian vắng chủ. Máy thứ hai vắng quá hạn được giải phóng để người khác vào. Không tự xử thua.
 - Tải lại máy tính phục hồi trận từ checkpoint trên server, gồm điểm và trạng thái mô phỏng; checkpoint được gửi ngay khi một lượt kết thúc và định kỳ 200 ms. Nếu máy điều phối vẫn kết nối, tạm dừng giữ trạng thái đang có và đồng bộ bản mới trước khi cho tiếp tục, không ghi đè điểm bằng checkpoint cũ. Một đoạn rất ngắn của lượt bóng có thể được phát lại sau khôi phục.
-- Một tab đang giữ phiên không bị tab trùng thay thế. Nếu phiên đã hết hạn, game tạo phòng mới và báo cần ghép lại.
+- Một tab đang giữ phiên không bị tab trùng thay thế. Nếu phiên phòng mới đã hết hạn, thiết bị trở về sảnh và báo lý do.
 - Phòng và checkpoint ở bộ nhớ của một server. Không khôi phục sau server restart và không hỗ trợ nhiều server độc lập cho cùng phòng.
 
 ## Android và iPhone

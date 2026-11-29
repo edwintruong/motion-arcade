@@ -65,7 +65,7 @@ export async function openHost(query = "") {
 /** A phone: joins the room and turns on its (simulated) motion sensors. */
 export async function openPhone(
   code: string,
-  options: { sensors?: boolean; ready?: boolean } = {},
+  options: { sensors?: boolean; ready?: boolean; name?: string } = {},
 ) {
   const context = await newContext({
     viewport: { width: 390, height: 780 },
@@ -74,6 +74,7 @@ export async function openPhone(
   });
   const page = await context.newPage();
   await page.goto(`${BASE}/?role=controller`);
+  if (options.name) await page.fill("input[name=guest]", options.name);
   await page.fill("input[name=code]", code);
   await page.click("form button");
   await page.waitForSelector("[data-act=enable]:visible");

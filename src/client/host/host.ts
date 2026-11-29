@@ -102,6 +102,7 @@ export function showHost(app: HTMLElement) {
   const $ = <T extends HTMLElement>(sel: string) => app.querySelector<T>(sel)!;
   mountHelp(app, "host", true);
   $(".lobby").append($(".help-actions"));
+  $(".setup-state").after($(".online-status"));
   $(".room-title").textContent =
     settings?.name ??
     (joinCode ? `Phòng ${joinCode}` : "Sân tập và chơi với máy");
@@ -203,7 +204,7 @@ export function showHost(app: HTMLElement) {
       };
       const detail = app.querySelector(`.seat-status[data-slot="${p.slot}"]`);
       if (detail)
-        detail.textContent = `${p.profile.name} · ${!p.connected ? "Chưa kết nối" : p.status.ready ? "Sẵn sàng" : p.status.input === "none" ? "Chọn cách điều khiển" : !p.status.tested ? "Thử tay cầm" : "Chờ xác nhận"}`;
+        detail.textContent = `${p.profile.name} · ${characterDesign(p.profile.character).name} · ${!p.connected ? "Chưa kết nối" : p.status.ready ? "Sẵn sàng" : p.status.input === "none" ? "Chọn cách điều khiển" : !p.status.tested ? "Thử tay cầm" : "Chờ xác nhận"}`;
     });
     waiting = state.accepting;
     $("[data-mode=online-create]").textContent = waiting
@@ -547,13 +548,13 @@ export function showHost(app: HTMLElement) {
         resumeRetries = 0;
         hostCode = msg.code;
         saveStored("host-session", { code: hostCode, token: hostToken });
-        code.textContent = msg.code;
+        code.textContent = joinCode ?? msg.code;
         renderPairing(msg.code, msg.pairCode);
         if (joinCode && !joined && !hostCodeBeforeResume) {
           joined = true;
           conn.send({ type: "join-match", code: joinCode });
         }
-        $(".room").textContent = `Phòng ${msg.code}`;
+        $(".room").textContent = `Phòng ${joinCode ?? msg.code}`;
         phones.length = 0;
         renderLobby();
       } else if (msg.type === "peer-joined") {

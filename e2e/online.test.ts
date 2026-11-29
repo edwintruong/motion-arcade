@@ -15,8 +15,8 @@ afterAll(closeBrowser);
 async function twoComputers() {
   const a = await openHost();
   const b = await openHost();
-  const phoneA = await openPhone(a.code);
-  const phoneB = await openPhone(b.code);
+  const phoneA = await openPhone(a.code, { name: "An" });
+  const phoneB = await openPhone(b.code, { name: "Bình" });
   return { a, b, phoneA, phoneB };
 }
 
@@ -28,8 +28,8 @@ test("online: one computer opens a match, the other joins with its code, and bot
   await b.page.click("[data-mode=online-join]");
 
   // Each player sees the shared player names, from their own end of the court.
-  await a.page.waitForSelector("text=Người chơi 1 giao bóng: vung để giao");
-  await b.page.waitForSelector("text=Người chơi 1 giao bóng");
+  await a.page.waitForSelector("text=An giao bóng: vung để giao");
+  await b.page.waitForSelector("text=An giao bóng");
   await phoneA.page.waitForSelector("text=Vung để giao bóng");
   await phoneB.page.waitForSelector("text=Chuẩn bị đỡ bóng");
 
@@ -40,8 +40,8 @@ test("online: one computer opens a match, the other joins with its code, and bot
     i++
   )
     await swing(phoneA.page);
-  await b.page.waitForSelector("text=Người chơi 2 không đỡ được bóng");
-  await a.page.waitForSelector("text=Người chơi 2 không đỡ được bóng");
+  await b.page.waitForSelector("text=Bình không đỡ được bóng");
+  await a.page.waitForSelector("text=Bình không đỡ được bóng");
   expect(await a.page.textContent("[data-points='0']")).toBe("1");
   expect(await b.page.textContent("[data-points='0']")).toBe("1");
   await shot(a.page, "11-online-a");
@@ -56,7 +56,7 @@ test("online: one computer opens a match, the other joins with its code, and bot
 
 test("online: a wrong match code is reported", async () => {
   const b = await openHost();
-  await openPhone(b.code);
+  await openPhone(b.code, { name: "Bình" });
   await b.page.fill(".match-code", b.code === "ZZZZ" ? "YYYY" : "ZZZZ");
   await b.page.click("[data-mode=online-join]");
   await b.page.waitForSelector("text=Không tìm thấy trận với mã này");

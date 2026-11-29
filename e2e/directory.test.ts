@@ -39,6 +39,11 @@ test("two screens pair private controllers, return to the same room and close to
   const code = await owner.locator(".code").textContent();
   await guest.goto(`${BASE}/?role=host&join=${code}`);
   await guest.waitForSelector('.pairing a[href*="pair="]');
+  await owner.waitForFunction(() =>
+    document.querySelector(".online-status")?.textContent?.includes("Bình"),
+  );
+  expect(await owner.locator(".online-status").isVisible()).toBe(true);
+  expect(await guest.locator(".code").textContent()).toBe(code);
   const phones = [];
   for (const host of [owner, guest]) {
     const ctx = await newContext(),
@@ -83,5 +88,24 @@ test("help can be skipped and reopened and support stays optional", async () => 
   expect(await page.locator("dialog").textContent()).toContain("102877795196");
   expect(await page.locator("dialog").textContent()).toContain(
     "Hoàn toàn tùy chọn",
+  );
+});
+
+test("a paired phone must leave explicitly before following another room link", async () => {
+  const { openHost, openPhone } = await import("./helpers");
+  const first = await openHost(),
+    second = await openHost();
+  const phone = await openPhone(first.code, { sensors: false });
+  await phone.page.goto(`${BASE}/?role=controller&code=${second.code}`);
+  await phone.page.waitForSelector(".controller-settings:visible");
+  expect(await phone.page.locator(".identity").textContent()).toContain(
+    first.code,
+  );
+  await phone.page.click("[data-act=leave-room]");
+  await phone.page.waitForSelector(".directory");
+  await phone.page.goto(`${BASE}/?role=controller&code=${second.code}`);
+  await phone.page.waitForSelector(".controller-settings:visible");
+  expect(await phone.page.locator(".identity").textContent()).toContain(
+    second.code,
   );
 });

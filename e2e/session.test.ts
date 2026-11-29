@@ -63,9 +63,9 @@ test("the phone asks to keep its screen awake while playing", async () => {
 
 test("two players, one screen: each phone plays its own side of a scored match", async () => {
   const host = await openHost();
-  const one = await openPhone(host.code);
+  const one = await openPhone(host.code, { name: "An" });
   expect(await host.page.isEnabled("[data-mode=local2]")).toBe(true); // Setup may open before both phones join.
-  const two = await openPhone(host.code);
+  const two = await openPhone(host.code, { name: "Bình" });
   await one.page.waitForSelector("text=Bạn là Người chơi 1");
   await two.page.waitForSelector("text=Bạn là Người chơi 2");
   await host.page.click("[data-mode=local2]");
@@ -75,9 +75,7 @@ test("two players, one screen: each phone plays its own side of a scored match",
   // Player 2 swinging does nothing on player 1's serve...
   await swing(two.page);
   await host.page.waitForTimeout(300);
-  expect(await host.page.textContent(".banner")).toContain(
-    "Người chơi 1 giao bóng",
-  );
+  expect(await host.page.textContent(".banner")).toContain("An giao bóng");
   // ...player 1 serves, player 2 never returns it: player 1 scores.
   for (
     let i = 0;
@@ -85,7 +83,7 @@ test("two players, one screen: each phone plays its own side of a scored match",
     i++
   )
     await swing(one.page);
-  await host.page.waitForSelector("text=Người chơi 2 không đỡ được bóng");
+  await host.page.waitForSelector("text=Bình không đỡ được bóng");
   expect(await host.page.textContent("[data-points='0']")).toBe("1");
   await shot(host.page, "10-two-players");
 });

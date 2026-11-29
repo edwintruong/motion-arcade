@@ -26,9 +26,12 @@ export function mountHelp(
     );
     const seen = () => saveStored(`guide-seen-${role}`, true, true);
     el.addEventListener("close", seen);
-    el.querySelector("[data-skip]")!.addEventListener("click", () =>
-      el.close(),
-    );
+    el.addEventListener("cancel", seen);
+    el.querySelector("form")!.addEventListener("submit", seen);
+    el.querySelector("[data-skip]")!.addEventListener("click", () => {
+      seen();
+      el.close();
+    });
   }
   actions.querySelector("[data-help]")!.addEventListener("click", help);
   actions.querySelector("[data-support]")!.addEventListener("click", () => {
