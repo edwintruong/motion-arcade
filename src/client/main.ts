@@ -1,3 +1,4 @@
+import { showDirectory } from "./directory";
 import { showController } from "./controller/controller";
 import { showHost } from "./host/host";
 
@@ -9,7 +10,8 @@ function role(): "host" | "controller" {
 }
 
 const app = document.querySelector<HTMLElement>("#app")!;
-if (role() === "controller") showController(app);
+if (!new URLSearchParams(location.search).has("role")) showDirectory(app);
+else if (role() === "controller") showController(app);
 else showHost(app);
 
 // Installable app: only the built version registers the offline cache.

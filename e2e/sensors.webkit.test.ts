@@ -61,6 +61,10 @@ test("WebKit phone: denied permission can use buttons, then retry sensors and co
         );
     }, 32);
   });
+  await phone.addInitScript(() => {
+    localStorage.setItem("guest-name", JSON.stringify("An"));
+    localStorage.setItem("guide-seen-controller", "true");
+  });
   await phone.goto(`${BASE}/?role=controller&code=${host.code}&slot=0`);
   await phone.click("[data-act=enable]");
   await phone.waitForSelector("text=Chưa được cấp quyền");

@@ -27,10 +27,10 @@ test("a wrong room code shows an error and lets the player try again", async () 
   const context = await newContext();
   const page = await context.newPage();
   await page.goto(host.page.url().replace("role=host", "role=controller"));
-  await page.fill("input", host.code === "ZZZZ" ? "YYYY" : "ZZZZ");
+  await page.fill("input[name=code]", host.code === "ZZZZ" ? "YYYY" : "ZZZZ");
   await page.click("form button");
   await page.waitForSelector("text=Không tìm thấy phòng");
-  await page.fill("input", host.code.toLowerCase());
+  await page.fill("input[name=code]", host.code.toLowerCase());
   await page.click("form button");
   await page.waitForSelector(`text=Đã kết nối phòng ${host.code}`);
 });

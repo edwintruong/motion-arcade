@@ -268,3 +268,207 @@ test("choosing more waiting time extends the missing computer session too", asyn
   });
   expect(await back.next("room-created")).toMatchObject({ code: b.code });
 });
+
+test("guest names are disambiguated and token resumes the automatically assigned seat", async () => {
+  const { host, code } = await room();
+  const first = await client(),
+    second = await client();
+  first.send({
+    type: "join-room",
+    code,
+    token: "guest-first-123456",
+    profile: { ...defaultProfile(0), name: "An" },
+  });
+  expect(await first.next("room-joined")).toMatchObject({
+    slot: 0,
+    profile: { name: "An" },
+  });
+  second.send({
+    type: "join-room",
+    code,
+    token: "guest-second-123456",
+    profile: { ...defaultProfile(0), name: "An" },
+  });
+  expect(await second.next("room-joined")).toMatchObject({
+    slot: 1,
+    profile: { name: "An (2)" },
+  });
+  second.close();
+  await host.next("peer-left");
+  const back = await client();
+  back.send({ type: "join-room", code, token: "guest-second-123456" });
+  expect(await back.next("room-joined")).toMatchObject({
+    slot: 1,
+    profile: { name: "An (2)" },
+  });
+});
+
+test("public directory hides private rooms and personal pairing binds the correct computer", async () => {
+  const watcher = await client();
+  watcher.send({ type: "watch-rooms" });
+  expect(await watcher.next("room-directory")).toMatchObject({ rooms: [] });
+  const owner = await client();
+  owner.send({
+    type: "create-room",
+    token: "owner-public-123456",
+    settings: { name: "Vườn An", visibility: "public", mode: "online" },
+    profile: { ...defaultProfile(0), name: "An" },
+  });
+  const created = await owner.next("room-created");
+  if (created.type !== "room-created") throw Error();
+  expect(await watcher.next("room-directory")).toMatchObject({
+    rooms: [{ name: "Vườn An", owner: "An", occupancy: 1 }],
+  });
+  const phone = await client();
+  phone.send({
+    type: "join-room",
+    code: created.code,
+    token: "phone-public-123456",
+  });
+  expect(await phone.next("error")).toMatchObject({
+    reason: "pairing-required",
+  });
+  phone.send({
+    type: "pair-controller",
+    code: created.pairCode!,
+    token: "phone-public-123456",
+  });
+  expect(await phone.next("room-joined")).toMatchObject({
+    profile: { name: "An" },
+  });
+  const privateHost = await client();
+  privateHost.send({
+    type: "create-room",
+    token: "owner-private-123456",
+    settings: { name: "Bí mật", visibility: "private", mode: "local2" },
+    profile: defaultProfile(0),
+  });
+  await privateHost.next("room-created");
+  watcher.send({ type: "watch-rooms" });
+  let directory = await watcher.next("room-directory");
+  expect(
+    directory.type === "room-directory" &&
+      directory.rooms.every((r) => r.name !== "Bí mật"),
+  ).toBe(true);
+});
+
+test("named room rematch keeps both phones and owner expiry closes every participant", async () => {
+  const host = await client();
+  host.send({
+    type: "create-room",
+    token: "owner-lifecycle-123456",
+    settings: { name: "Chơi lại", mode: "local2", visibility: "public" },
+    profile: defaultProfile(0),
+  });
+  const created = await host.next("room-created");
+  if (created.type !== "room-created") throw Error();
+  const phones = [await client(), await client()];
+  for (const [i, phone] of phones.entries()) {
+    phone.send({
+      type: "join-room",
+      code: created.code,
+      token: `phone-lifecycle-${i}-123456`,
+    });
+    await phone.next("room-joined");
+  }
+  host.send({ type: "end-game" });
+  const state = await stateWith(host, "lobby");
+  expect(state.game?.kind).toBe("local2");
+  // The room owner is the computer, not either of the two phones.
+  host.close();
+  await phones[0]!.next("host-away");
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now + 61_000);
+  expect(await phones[0]!.next("room-closed")).toMatchObject({
+    reason: "owner-timeout",
+  });
+  expect(await phones[1]!.next("room-closed")).toMatchObject({
+    reason: "owner-timeout",
+  });
+});
+
+test("two computers keep separate controllers and owner timeout cannot be extended by the opponent", async () => {
+  const owner = await client(),
+    guest = await client();
+  owner.send({
+    type: "create-room",
+    token: "owner-two-screen-1234",
+    settings: { name: "Hai màn hình", mode: "online", visibility: "public" },
+    profile: { ...defaultProfile(0), name: "An" },
+  });
+  const a = await owner.next("room-created");
+  guest.send({
+    type: "create-room",
+    token: "guest-two-screen-1234",
+    profile: { ...defaultProfile(1), name: "Bình" },
+  });
+  const b = await guest.next("room-created");
+  if (a.type !== "room-created" || b.type !== "room-created") throw Error();
+  guest.send({ type: "join-match", code: a.code });
+  const pairing = await guest.next("room-created");
+  if (pairing.type !== "room-created") throw Error();
+  const pa = await client(),
+    pb = await client();
+  pa.send({
+    type: "pair-controller",
+    code: a.pairCode!,
+    token: "phone-owner-two-1234",
+  });
+  pb.send({
+    type: "pair-controller",
+    code: pairing.pairCode!,
+    token: "phone-guest-two-1234",
+  });
+  expect(await pa.next("room-joined")).toMatchObject({
+    code: a.code,
+    profile: { name: "An" },
+  });
+  expect(await pb.next("room-joined")).toMatchObject({
+    code: b.code,
+    profile: { name: "Bình" },
+  });
+  pb.send({ type: "to-host", data: "only Bình's computer" });
+  expect(await guest.next("from-controller")).toMatchObject({
+    data: "only Bình's computer",
+  });
+  owner.close();
+  await pa.next("host-away");
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now + 61_000);
+  guest.send({ type: "continue-wait" });
+  expect(await guest.next("room-closed")).toMatchObject({
+    reason: "owner-timeout",
+  });
+  expect(await pb.next("room-closed")).toMatchObject({
+    reason: "owner-timeout",
+  });
+});
+
+test("a guest token must explicitly leave before entering another room", async () => {
+  const a = await room(),
+    b = await room();
+  const first = await client(),
+    duplicate = await client();
+  first.send({
+    type: "join-room",
+    code: a.code,
+    token: "one-membership-123456",
+  });
+  await first.next("room-joined");
+  duplicate.send({
+    type: "join-room",
+    code: b.code,
+    token: "one-membership-123456",
+  });
+  expect(await duplicate.next("error")).toMatchObject({
+    reason: "already-in-room",
+  });
+  first.send({ type: "leave-room" });
+  await first.next("room-closed");
+  duplicate.send({
+    type: "join-room",
+    code: b.code,
+    token: "one-membership-123456",
+  });
+  expect(await duplicate.next("room-joined")).toMatchObject({ code: b.code });
+});

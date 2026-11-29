@@ -22,6 +22,7 @@ export type PlayMode =
 export interface PhoneLink {
   say(slot: number | undefined, text: string): void;
   buzz(slot: number | undefined, ms: number): void;
+  finished?(): void;
 }
 
 const LEVEL_NAMES: Record<AiLevel, string> = {
@@ -83,7 +84,7 @@ export class PickleballSession {
       <div class="banner"></div>
       <div class="play-guide">Nhân vật tự đón bóng · Dịch tay trái/phải để chỉnh vị trí · Vung để đánh · Không cần đi lại trong phòng</div>
       <div class="hit-cue" aria-live="polite"></div>
-      <div class="result" hidden><h2></h2><p>Vung vợt để chơi lại</p></div>`;
+      <div class="result" hidden><h2></h2><p>${this.phones.finished ? "Về phòng chờ sau 3 giây" : "Vung vợt để chơi lại"}</p></div>`;
     this.el = hud;
     this.drawScore();
     if (mode.kind === "practice") {
@@ -130,7 +131,10 @@ export class PickleballSession {
   onSwing(slot: number, swing: Swing) {
     if (this.paused) return;
     if (this.match.state.phase === "match-over") {
-      if (this.overFor > 1.5) this.restart();
+      if (this.overFor > 1.5) {
+        if (this.phones.finished) this.phones.finished();
+        else this.restart();
+      }
       return;
     }
     const side = this.sideOf(slot);
@@ -185,7 +189,14 @@ export class PickleballSession {
   update(dt: number) {
     const s = this.match.state;
     if (!this.paused) {
-      if (s.phase === "match-over") this.overFor += dt;
+      if (s.phase === "match-over") {
+        this.overFor += dt;
+        if (this.phones.finished && this.overFor > 3) {
+          this.paused = true;
+          this.phones.finished();
+          return;
+        }
+      }
       this.ai?.update(this.match, dt);
       for (const side of [0, 1] as Side[]) {
         const queued = this.queued[side];
@@ -344,7 +355,12 @@ export class PickleballSession {
           ? `${this.name(e.winner)} thắng!`
           : `${this.name(e.winner)} thắng`;
         this.banner("");
-        this.phones.say(undefined, "Hết trận. Vung để chơi lại");
+        this.phones.say(
+          undefined,
+          this.phones.finished
+            ? "Hết trận. Về phòng chờ sau 3 giây để sẵn sàng chơi lại"
+            : "Hết trận. Vung để chơi lại",
+        );
         return;
       }
     }

@@ -55,9 +55,7 @@ test("position two can still control a solo AI match", async () => {
   const ctx = await newContext();
   const phone = await ctx.newPage();
   await phone.goto(
-    (await host.page
-      .locator('.pair-card[data-slot="1"] a')
-      .getAttribute("href"))!,
+    (await host.page.locator(".pair-card a").getAttribute("href"))! + "&slot=1",
   );
   await phone.click("[data-act=buttons]");
   await host.page.click("[data-mode=ai][data-level=easy]");

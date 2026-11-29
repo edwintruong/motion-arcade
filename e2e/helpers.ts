@@ -26,6 +26,14 @@ export async function newContext(
   options: Parameters<Browser["newContext"]>[0] = {},
 ) {
   const context = await (await launch()).newContext(options);
+  await context.addInitScript(() => {
+    if (new URLSearchParams(location.search).has("role")) {
+      if (!localStorage.getItem("guest-name"))
+        localStorage.setItem("guest-name", JSON.stringify("Người chơi"));
+      localStorage.setItem("guide-seen-controller", "true");
+      localStorage.setItem("guide-seen-host", "true");
+    }
+  });
   contexts.push(context);
   return context;
 }

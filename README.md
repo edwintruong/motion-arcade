@@ -84,3 +84,5 @@ Xem [hướng dẫn multiplayer](docs/MULTIPLAYER.md) để ghép hai tay cầm,
 - `.scratch/` — các ticket công việc
 
 Thêm một môn mới nghĩa là thêm một thư mục trong `src/games` và một phiên chơi trong `src/client/host`; server và trang điện thoại dùng lại nguyên. Môn nào cần cử chỉ khác (ví dụ cú nhảy cho nhảy dây) thì thêm bộ nhận diện vào `src/shared/gestures`.
+
+Luồng sảnh, phòng riêng/công khai và ghép tay cầm: [Hướng dẫn sảnh](docs/LOBBY.md).

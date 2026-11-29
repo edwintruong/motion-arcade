@@ -53,27 +53,23 @@ test("pairing links assign seats and button readiness starts a shared match", as
   expect(await host.page.textContent(".view-labels")).toContain("Bình");
 });
 
-test("QR seat links assign the requested player and reject a second claimant", async () => {
+test("one common QR assigns seats in join order and rejects a third phone", async () => {
   const host = await openHost();
-  const link = await host.page
-    .locator('.pair-card[data-slot="1"] a')
-    .getAttribute("href");
-  expect(link).toContain("slot=1");
+  const link = await host.page.locator(".pair-card a").getAttribute("href");
+  expect(link).not.toContain("slot=");
+  for (const slot of [0, 1]) {
+    const context = await newContext();
+    const phone = await context.newPage();
+    await phone.goto(link!);
+    await phone.waitForSelector(`.identity[data-slot="${slot}"]`);
+  }
   const context = await newContext();
   const phone = await context.newPage();
   await phone.goto(link!);
-  await phone.waitForSelector("text=Bạn là Người chơi 2", {
-    state: "attached",
-  });
-  const otherContext = await newContext();
-  const other = await otherContext.newPage();
-  await other.goto(link!);
-  await other.waitForSelector("text=Vị trí này đã có người");
-  expect(
-    await host.page
-      .locator('.pair-card[data-slot="1"] img')
-      .getAttribute("src"),
-  ).toMatch(/^data:image/);
+  await phone.waitForSelector("text=Phòng này đã đủ điện thoại");
+  expect(await host.page.locator(".pair-card img").getAttribute("src")).toMatch(
+    /^data:image/,
+  );
 });
 
 test("reload restores the same shared match and score, then requires readiness again", async () => {

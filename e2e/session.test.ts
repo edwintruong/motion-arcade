@@ -55,7 +55,7 @@ test("the phone asks to keep its screen awake while playing", async () => {
     });
   });
   await page.goto(`${BASE}/?role=controller`);
-  await page.fill("input", host.code);
+  await page.fill("input[name=code]", host.code);
   await page.click("form button");
   await page.click("[data-act=enable]");
   await page.waitForFunction(() => (window as any).wakeLockRequests > 0);
@@ -97,7 +97,7 @@ test("a third phone is turned away, and a missing player pauses a two-player mat
   const context = await newContext();
   const third = await context.newPage();
   await third.goto(`${BASE}/?role=controller`);
-  await third.fill("input", host.code);
+  await third.fill("input[name=code]", host.code);
   await third.click("form button");
   await third.waitForSelector("text=Phòng này đã đủ điện thoại");
 

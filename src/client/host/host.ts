@@ -1,3 +1,6 @@
+import { guestProfile, returnToLobby } from "../guest";
+import { mountHelp } from "../help";
+import { parseRoomSettings } from "../../shared/directory";
 import QRCode from "qrcode";
 import type { LobbyState, GameInfo } from "../../shared/multiplayer";
 import { readStored, saveStored } from "../storage";
@@ -33,6 +36,15 @@ interface Phone {
 
 /** The computer: owns the room, the 3D picture and the game being played. */
 export function showHost(app: HTMLElement) {
+  const params = new URLSearchParams(location.search);
+  const settings = parseRoomSettings({
+    name: params.get("roomName"),
+    mode: params.get("mode"),
+    visibility: params.get("visibility"),
+  });
+  const joinCode = params.get("join");
+  const managed = !!settings || !!joinCode;
+  let joined = false;
   app.className = "host";
   app.innerHTML = `
     <canvas></canvas>
@@ -44,6 +56,7 @@ export function showHost(app: HTMLElement) {
         <div class="code" aria-label="Mã phòng">····</div>
         <p class="status">Đang tạo phòng…</p>
       </header>
+      <h2 class="room-title"></h2><button class="quiet" data-act="leave-room">Rời phòng · về sảnh</button>
       <section class="pairing" aria-label="Ghép tay cầm"></section>
       <div class="phones"></div>
       <button class="cancel-setup quiet" data-act="cancel-setup" hidden>Hủy thiết lập · về phòng chờ</button>
@@ -87,6 +100,15 @@ export function showHost(app: HTMLElement) {
       </div>
     </div>`;
   const $ = <T extends HTMLElement>(sel: string) => app.querySelector<T>(sel)!;
+  mountHelp(app, "host", true);
+  $(".lobby").append($(".help-actions"));
+  $(".room-title").textContent =
+    settings?.name ??
+    (joinCode ? `Phòng ${joinCode}` : "Sân tập và chơi với máy");
+  if (managed) {
+    $(".menu").hidden = true;
+    $(".cancel-setup").textContent = "Làm lại lượt sẵn sàng";
+  }
   const code = $(".code");
   const status = $(".status");
   const phonesEl = $(".phones");
@@ -134,36 +156,39 @@ export function showHost(app: HTMLElement) {
       : crypto.randomUUID();
   let hostCode =
     typeof cachedHost?.code === "string" ? cachedHost.code : undefined;
-  function renderPairing(roomCode: string) {
+  const hostCodeBeforeResume = hostCode;
+  function renderPairing(roomCode: string, pairCode?: string) {
     const area = $(".pairing");
     area.replaceChildren();
+    const card = document.createElement("article");
+    card.className = "pair-card";
+    const url = new URL(location.origin);
+    url.searchParams.set("role", "controller");
+    url.searchParams.set(pairCode ? "pair" : "code", pairCode ?? roomCode);
+    const title = document.createElement("strong");
+    title.textContent = pairCode
+      ? `Ghép điện thoại của bạn · ${pairCode}`
+      : "Hai điện thoại · cùng một mã phòng";
+    const link = document.createElement("a");
+    link.href = url.href;
+    link.textContent = pairCode
+      ? "Ghép điện thoại của tôi"
+      : "Vào phòng bằng điện thoại";
+    link.target = "_blank";
+    link.rel = "noopener";
+    const img = document.createElement("img");
+    img.alt = pairCode ? "QR ghép cá nhân" : "QR chung của phòng";
+    img.width = img.height = 112;
+    QRCode.toDataURL(url.href, { width: 160, margin: 1 })
+      .then((data) => (img.src = data))
+      .catch(() => img.remove());
+    card.append(title, img, link);
+    area.append(card);
     for (const slot of [0, 1]) {
-      const card = document.createElement("article");
-      card.className = "pair-card";
-      card.dataset.slot = String(slot);
-      const url = new URL(location.origin);
-      url.searchParams.set("role", "controller");
-      url.searchParams.set("code", roomCode);
-      url.searchParams.set("slot", String(slot));
-      const title = document.createElement("strong");
-      title.textContent = `Người chơi ${slot + 1} · ${slot === 0 ? "Cam" : "Xanh"}`;
-      const link = document.createElement("a");
-      link.href = url.href;
-      link.textContent = `Ghép điện thoại ${slot + 1}`;
-      link.target = "_blank";
-      link.rel = "noopener";
-      const img = document.createElement("img");
-      img.alt = `QR ghép Người chơi ${slot + 1}`;
-      img.width = 112;
-      img.height = 112;
-      QRCode.toDataURL(url.href, { width: 160, margin: 1 })
-        .then((data) => (img.src = data))
-        .catch(() => img.remove());
-      const detail = document.createElement("small");
+      const detail = document.createElement("p");
       detail.className = "seat-status";
-      detail.textContent = "Chưa kết nối";
-      card.append(title, img, link, detail);
-      area.append(card);
+      detail.dataset.slot = String(slot);
+      area.append(detail);
     }
   }
   function applyLobby(state: LobbyState) {
@@ -176,9 +201,7 @@ export function showHost(app: HTMLElement) {
         count: previous?.count ?? 0,
         latency: previous?.latency,
       };
-      const detail = app.querySelector(
-        `.pair-card[data-slot="${p.slot}"] .seat-status`,
-      );
+      const detail = app.querySelector(`.seat-status[data-slot="${p.slot}"]`);
       if (detail)
         detail.textContent = `${p.profile.name} · ${!p.connected ? "Chưa kết nối" : p.status.ready ? "Sẵn sàng" : p.status.input === "none" ? "Chọn cách điều khiển" : !p.status.tested ? "Thử tay cầm" : "Chờ xác nhận"}`;
     });
@@ -190,7 +213,7 @@ export function showHost(app: HTMLElement) {
     game = state.game;
     $(".cancel-setup").hidden = !game || game.phase !== "lobby";
     const secondCard = app.querySelector<HTMLElement>(
-      '.pair-card[data-slot="1"]',
+      '.seat-status[data-slot="1"]',
     );
     if (secondCard)
       secondCard.hidden = state.accepting || game?.kind === "online";
@@ -357,6 +380,7 @@ export function showHost(app: HTMLElement) {
     session = new PickleballSession(stage, $(".hud"), next, {
       say: (slot, text) => toPhones({ k: "say", text }, slot),
       buzz: (slot, ms) => toPhones({ k: "buzz", ms }, slot),
+      finished: managed ? () => toMenu() : undefined,
     });
     if (next.kind === "local2") {
       stage.showCourt(courtView);
@@ -440,6 +464,10 @@ export function showHost(app: HTMLElement) {
       "[data-mode],[data-act]",
     );
     if (!target || (target as HTMLButtonElement).disabled) return;
+    if (target.dataset.act === "leave-room") {
+      conn.send({ type: "leave-room" });
+      return;
+    }
     if (target.dataset.act === "menu" || target.dataset.act === "cancel-setup")
       toMenu();
     else if (target.dataset.act === "continue")
@@ -499,10 +527,19 @@ export function showHost(app: HTMLElement) {
       c.send(
         hostCode
           ? { type: "resume-room", code: hostCode, token: hostToken }
-          : { type: "create-room", token: hostToken },
+          : {
+              type: "create-room",
+              token: hostToken,
+              settings,
+              profile: guestProfile(),
+            },
       );
     },
     onMessage(msg) {
+      if (msg.type === "room-closed") {
+        returnToLobby(msg.reason);
+        return;
+      }
       if (msg.type === "lobby-state") {
         applyLobby(msg.state);
       } else if (msg.type === "room-created") {
@@ -511,7 +548,11 @@ export function showHost(app: HTMLElement) {
         hostCode = msg.code;
         saveStored("host-session", { code: hostCode, token: hostToken });
         code.textContent = msg.code;
-        renderPairing(msg.code);
+        renderPairing(msg.code, msg.pairCode);
+        if (joinCode && !joined && !hostCodeBeforeResume) {
+          joined = true;
+          conn.send({ type: "join-match", code: joinCode });
+        }
         $(".room").textContent = `Phòng ${msg.code}`;
         phones.length = 0;
         renderLobby();
@@ -555,6 +596,10 @@ export function showHost(app: HTMLElement) {
         }
       } else if (msg.type === "error") {
         if (msg.reason === "session-expired") {
+          if (managed) {
+            returnToLobby("owner-timeout");
+            return;
+          }
           session?.dispose();
           session = undefined;
           mode = undefined;
@@ -591,6 +636,14 @@ export function showHost(app: HTMLElement) {
           onlineStatus("Không tìm thấy trận với mã này.");
         else if (msg.reason === "match-full")
           onlineStatus("Trận này đã đủ hai người.");
+        if (
+          managed &&
+          (msg.reason === "match-not-found" || msg.reason === "match-full")
+        )
+          say(
+            "Không thể vào phòng: phòng đã đầy hoặc không còn mở. Bấm Rời phòng để chọn lại trong sảnh.",
+            "bad",
+          );
       } else if (msg.type === "from-controller") {
         const data = parseControllerMsg(msg.data);
         if (data) onController(msg.slot, data);

@@ -1,3 +1,5 @@
+import { guestProfile, rememberName, returnToLobby } from "../guest";
+import { mountHelp } from "../help";
 import { CHARACTER_DESIGNS } from "../../shared/characters";
 import {
   canReady,
@@ -15,6 +17,8 @@ import { Sensors } from "./sensors";
 const ERRORS: Partial<Record<ErrorReason, string>> = {
   "room-not-found": "Không tìm thấy phòng. Kiểm tra lại mã trên máy tính.",
   "seat-taken": "Vị trí này đã có người. Chọn đúng vị trí trên máy tính.",
+  "pairing-required": "Dùng mã ghép cá nhân trên máy tính của bạn (8 ký tự).",
+  "already-in-room": "Hãy rời phòng hiện tại trước khi vào phòng khác.",
   "room-full": "Phòng này đã đủ điện thoại.",
   "bad-message": "Có lỗi xảy ra. Thử lại nhé.",
 };
@@ -31,8 +35,8 @@ export function showController(app: HTMLElement) {
   app.innerHTML = `
     <h1>Motion Arcade</h1>
     <form data-screen="join">
-      <p>Nhập mã phòng đang hiện trên máy tính</p>
-      <input name="code" maxlength="${ROOM_CODE_LENGTH}" autocomplete="off"
+      <label>Tên của bạn<input name="guest" aria-label="Tên của bạn" required maxlength="24" autocomplete="nickname"></label><p>Nhập mã phòng hoặc mã ghép cá nhân đang hiện trên máy tính</p>
+      <input name="code" maxlength="8" autocomplete="off"
         autocapitalize="characters" spellcheck="false" aria-label="Mã phòng" />
       <button disabled>Vào phòng</button>
     </form>
@@ -83,9 +87,10 @@ export function showController(app: HTMLElement) {
         <button data-swing="smash">Đập</button>
       </div>
     </section>
-    <p class="status">Đang kết nối…</p>`;
+    <button class="quiet" data-act="leave-room">Rời phòng · về sảnh</button><p class="status">Đang kết nối…</p>`;
 
   const $ = <T extends HTMLElement>(sel: string) => app.querySelector<T>(sel)!;
+  mountHelp(app, "controller", true);
   const form = $<HTMLFormElement>("form");
   const input = $<HTMLInputElement>("input[name=code]");
   const joinButton = $<HTMLButtonElement>("form button");
@@ -116,6 +121,7 @@ export function showController(app: HTMLElement) {
       : null;
   const params = new URLSearchParams(location.search);
   const requestedCode = params.get("code");
+  const pairCode = params.get("pair");
   const requestedSlot =
     params.get("slot") === "1" ? 1 : params.get("slot") === "0" ? 0 : undefined;
   if (
@@ -126,8 +132,11 @@ export function showController(app: HTMLElement) {
     seat = null;
   const token = seat?.token ?? crypto.randomUUID();
   let profile =
-    parseProfile(readStored("controller-profile", true)) ??
-    defaultProfile(requestedSlot ?? seat?.slot ?? 0);
+    parseProfile(readStored("controller-profile", true)) ?? guestProfile();
+  const guestInput = $<HTMLInputElement>("input[name=guest]");
+  const guestName = readStored("guest-name", true);
+  guestInput.value = typeof guestName === "string" ? guestName : "";
+  input.value = pairCode ?? requestedCode ?? "";
   const control = idleController();
   let pairedToRoom = false;
   let sensorAttempt = 0;
@@ -221,19 +230,28 @@ export function showController(app: HTMLElement) {
   // --- pairing -----------------------------------------------------------
   const refresh = () => {
     joinButton.disabled =
-      !online || input.value.trim().length !== ROOM_CODE_LENGTH;
+      !online ||
+      !guestInput.value.trim() ||
+      ![ROOM_CODE_LENGTH, 8].includes(input.value.trim().length);
   };
   input.addEventListener("input", refresh);
+  guestInput.addEventListener("input", refresh);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     if (joinButton.disabled) return;
     say("Đang vào phòng…");
-    conn!.send({
-      type: "join-room",
-      code: input.value,
-      slot: requestedSlot,
-      token,
-    });
+    rememberName(guestInput.value);
+    profile.name = guestInput.value.trim();
+    if (input.value.trim().length === 8)
+      conn!.send({ type: "pair-controller", code: input.value, token });
+    else
+      conn!.send({
+        type: "join-room",
+        code: input.value,
+        slot: requestedSlot,
+        token,
+        profile,
+      });
   });
 
   // --- sensors -----------------------------------------------------------
@@ -357,27 +375,40 @@ export function showController(app: HTMLElement) {
     control.tested = false;
     publishStatus();
   });
+  $("[data-act=leave-room]").addEventListener("click", () => {
+    sensors.stop();
+    conn?.send({ type: "leave-room" });
+  });
   // --- network -----------------------------------------------------------
   conn = connect({
     onOpen(c) {
       online = true;
       if (seat) c.send({ type: "join-room", ...seat });
-      else if (requestedCode)
+      else if (pairCode && guestInput.value.trim())
+        c.send({ type: "pair-controller", code: pairCode, token });
+      else if (requestedCode && guestInput.value.trim())
         c.send({
           type: "join-room",
           code: requestedCode,
           slot: requestedSlot,
+          profile,
           token,
         });
       else say("");
       refresh();
     },
     onMessage(msg) {
+      if (msg.type === "room-closed") {
+        sensors.stop();
+        returnToLobby(msg.reason);
+        return;
+      }
       if (msg.type === "room-joined") {
         pairedToRoom = true;
         seat = { code: msg.code, slot: msg.slot, token };
-        if (!parseProfile(readStored("controller-profile", true))) {
-          profile = defaultProfile(msg.slot);
+        if (msg.profile) {
+          profile = msg.profile;
+          saveStored("controller-profile", profile, true);
           nameInput.value = profile.name;
           characterInput.value = profile.character;
         }
@@ -397,6 +428,14 @@ export function showController(app: HTMLElement) {
         say("Máy tính mất kết nối · đang giữ vị trí trong 60 giây.");
       } else if (msg.type === "lobby-state") {
         const own = msg.state.players[seat?.slot ?? 0];
+        if (own && own.profile.name !== profile.name) {
+          profile.name = own.profile.name;
+          nameInput.value = profile.name;
+          saveStored("controller-profile", profile, true);
+        }
+        if (own)
+          $(".identity").textContent =
+            `${own.profile.name} · Người chơi ${(seat?.slot ?? 0) + 1} · Phòng ${seat?.code ?? ""}`;
         if (own && !own.status.ready && control.ready) {
           control.ready = false;
           publishStatus();
