@@ -52,6 +52,7 @@ export class PickleballSession {
   private queued: ({ swing: Swing; remaining: number } | undefined)[] = [];
   private networkClock = 0;
   private names?: [string, string];
+  private announcement = "";
   private cue = ["", ""];
   private feedbackFor = [0, 0];
 
@@ -81,9 +82,7 @@ export class PickleballSession {
 
     hud.innerHTML = `
       <div class="scoreboard"></div>
-      <div class="banner"></div>
-      <div class="play-guide">Nhân vật tự đón bóng · Dịch tay trái/phải để chỉnh vị trí · Vung để đánh · Không cần đi lại trong phòng</div>
-      <div class="hit-cue" aria-live="polite"></div>
+      <div class="banner hit-cue" aria-live="polite"></div>
       <div class="result" hidden><h2></h2><p>${this.phones.finished ? "Về phòng chờ sau 3 giây" : "Vung vợt để chơi lại"}</p></div>`;
     this.el = hud;
     this.drawScore();
@@ -243,8 +242,13 @@ export class PickleballSession {
         }
       }
       const hint = this.el.querySelector<HTMLElement>(".hit-cue")!;
-      const hintText = hints.join(" · ");
-      if (hint.textContent !== hintText) hint.textContent = hintText;
+      const activeSide =
+        s.phase === "serve" ? s.score.server : other(s.lastHitter ?? 1);
+      const hintText =
+        this.mode.kind === "local2" ? hints[activeSide] : hints[0];
+      const text = this.announcement || hintText || "";
+      hint.hidden = s.phase === "match-over" || !text;
+      if (hint.textContent !== text) hint.textContent = text;
       hint.classList.toggle(
         "ready",
         ([0, 1] as Side[]).some(
@@ -286,7 +290,7 @@ export class PickleballSession {
         this.cue = ["", ""];
         this.banner(
           this.isHuman(e.server)
-            ? `${this.name(e.server)} giao bóng: vung để giao`
+            ? `${this.name(e.server)} giao bóng: vung để giao${this.completedRallies === 0 ? " · Nhân vật tự đón bóng" : ""}`
             : `${this.name(e.server)} giao bóng`,
         );
         for (const side of [0, 1] as Side[])
@@ -304,7 +308,7 @@ export class PickleballSession {
         )
           this.phones.buzz(this.slotOf(e.side), 40);
         if (this.mode.kind === "practice" && e.side === 0) this.practice.hits++;
-        if (e.shot > 1) this.banner("");
+        this.banner("");
         if (this.isHuman(e.side)) {
           this.feedbackFor[e.side] = 0.7;
           this.cue[e.side] = "";
@@ -367,7 +371,7 @@ export class PickleballSession {
   }
 
   private banner(text: string) {
-    this.el.querySelector(".banner")!.textContent = text;
+    this.announcement = text;
   }
 
   private drawScore() {

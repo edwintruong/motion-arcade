@@ -21,9 +21,15 @@ export const MAX_CONTROLLERS = 2;
 
 export type ClientMessage =
   | { type: "watch-rooms" }
+  | { type: "lookup-room"; code: string }
   | { type: "leave-room" }
   | { type: "close-room" }
-  | { type: "pair-controller"; code: string; token: string }
+  | {
+      type: "pair-controller";
+      code: string;
+      token: string;
+      profile?: PlayerProfile;
+    }
   | { type: "resume-room"; code: string; token: string }
   | {
       type: "controller-status";
@@ -37,6 +43,12 @@ export type ClientMessage =
       snapshot: unknown;
       pauseRevision?: number;
     }
+  | {
+      type: "select-mode";
+      kind: "local2" | "ai" | "practice";
+      level?: "easy" | "normal" | "hard";
+    }
+  | { type: "pause-game" | "resume-game" }
   | { type: "continue-wait" }
   | { type: "end-game" }
   | {
@@ -62,6 +74,7 @@ export type ClientMessage =
   | { type: "to-opponent"; data: unknown };
 
 export type ErrorReason =
+  | "character-taken"
   | "pairing-required"
   | "already-in-room"
   | "room-not-found"
@@ -75,10 +88,11 @@ export type ErrorReason =
 
 export type ServerMessage =
   | { type: "room-directory"; rooms: RoomListing[] }
+  | { type: "room-preview"; code: string; name: string }
   | { type: "room-closed"; reason: "owner-left" | "owner-timeout" | "left" }
   | { type: "lobby-state"; state: LobbyState }
   | { type: "host-away" }
-  | { type: "room-created"; code: string; pairCode?: string }
+  | { type: "room-created"; code: string; pairCode?: string; roomName?: string }
   | { type: "room-joined"; code: string; slot: number; profile?: PlayerProfile }
   | { type: "peer-joined"; slot: number }
   | { type: "peer-left"; slot: number }

@@ -6,8 +6,8 @@ afterAll(closeBrowser);
 
 test("phone steering uses sensors, stops during a stroke, and resets at neutral", async () => {
   const host = await openHost();
-  const phone = await openPhone(host.code);
-  await host.page.click("[data-mode=practice]");
+  const phone = await openPhone(host.code, { ready: false });
+
   const pose = async (
     alpha: number,
     speed: number,
@@ -75,7 +75,7 @@ test("phone steering uses sensors, stops during a stroke, and resets at neutral"
   expect(await phone.page.textContent(".movement")).toContain("Trái");
   await pose(0, 0);
   expect(await phone.page.textContent(".movement")).toBe("Tự đón bóng");
-  expect(await phone.page.isVisible("[data-act=calibrate]")).toBe(true);
-  expect(await phone.page.isVisible("[data-act=choose-input]")).toBe(true);
+  expect(await phone.page.isVisible("[data-act=calibrate]")).toBe(false);
+  expect(await phone.page.isVisible("[data-act=choose-input]")).toBe(false);
   expect(host.errors).toEqual([]);
 });

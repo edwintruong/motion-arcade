@@ -5,8 +5,9 @@ export interface RoomSettings {
 }
 export interface RoomListing extends RoomSettings {
   code: string;
-  owner: string;
+  createdAt: number;
   occupancy: number;
+  joinable: boolean;
   phase: "waiting" | "playing";
 }
 export function parseRoomSettings(value: unknown): RoomSettings | undefined {

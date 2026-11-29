@@ -1,4 +1,4 @@
-import { guestProfile, returnToLobby } from "../guest";
+import { returnToLobby } from "../guest";
 import { mountHelp } from "../help";
 import { parseRoomSettings } from "../../shared/directory";
 import QRCode from "qrcode";
@@ -15,8 +15,7 @@ import { connect } from "../connection";
 import { sounds, unlockAudio } from "./audio";
 import { PickleballSession, type PlayMode } from "./pickleball";
 import { Stage } from "./stage";
-import { mountCharacterPicker } from "./character-picker";
-import { characterDesign, isCharacterId } from "../../shared/characters";
+import { characterDesign, DEFAULT_CHARACTERS } from "../../shared/characters";
 
 const KIND_NAMES: Record<SwingKind, string> = {
   forehand: "Thuận tay",
@@ -38,79 +37,47 @@ interface Phone {
 export function showHost(app: HTMLElement) {
   const params = new URLSearchParams(location.search);
   const settings = parseRoomSettings({
-    name: params.get("roomName"),
-    mode: params.get("mode"),
-    visibility: params.get("visibility"),
-  });
+    name: params.get("roomName") || "Sân Motion Arcade",
+    mode: params.get("mode") || "local2",
+    visibility: params.get("visibility") || "public",
+  }) ?? { name: "Sân Motion Arcade", mode: "local2", visibility: "public" };
   const joinCode = params.get("join");
-  const managed = !!settings || !!joinCode;
   let joined = false;
   app.className = "host";
   app.innerHTML = `
     <canvas></canvas>
     <div class="overlay lobby">
-      <header>
-        <span class="eyebrow">MOTION ARCADE · PLAY TOGETHER</span>
-        <h1>Pickle Garden<span>Một chút vận động.<br>Một ngày vui hơn.</span></h1>
-        <p>Mở <strong>${location.host}</strong> trên điện thoại rồi nhập mã phòng</p>
-        <div class="code" aria-label="Mã phòng">····</div>
-        <p class="status">Đang tạo phòng…</p>
-      </header>
-      <h2 class="room-title"></h2><button class="quiet" data-act="leave-room">Rời phòng · về sảnh</button>
+      <header><div><span class="eyebrow">Motion Arcade</span><h1 class="room-title"></h1></div>
+        <div><button class="quiet" data-act="settings" aria-label="Cài đặt">⚙</button> <button class="quiet" data-act="leave-room">Rời phòng</button></div></header>
       <section class="pairing" aria-label="Ghép tay cầm"></section>
-      <div class="phones"></div>
-      <button class="cancel-setup quiet" data-act="cancel-setup" hidden>Hủy thiết lập · về phòng chờ</button>
-      <p class="setup-state" aria-live="polite">Chọn kiểu chơi, ghép điện thoại, thử tay cầm rồi xác nhận sẵn sàng.</p>
-      <nav class="menu" aria-label="Chọn chế độ chơi">
-        <span class="eyebrow">HẸN NHAU TRÊN SÂN</span><h2>Chơi một ván nhé?</h2>
-        <section class="character-picker" aria-label="Chọn nhân vật"></section>
-        <button data-mode="practice">Vào sân tập<small>Làm quen với vợt, tìm nhịp của bạn</small></button>
-        <div class="group">
-          <span>Đấu với máy</span>
-          <button data-mode="ai" data-level="easy">Dễ</button>
-          <button data-mode="ai" data-level="normal">Vừa</button>
-          <button data-mode="ai" data-level="hard">Khó</button>
-        </div>
-        <button data-mode="local2">Hai người · chung một màn hình</button>
-        <div class="group online">
-          <span>Hai người · mỗi người một màn hình</span>
-          <button data-mode="online-create">Tạo trận</button>
-          <input class="match-code" maxlength="4" autocomplete="off" spellcheck="false"
-            placeholder="Mã của bạn bè" aria-label="Mã phòng của bạn bè" />
-          <button data-mode="online-join">Vào trận</button>
-        </div>
-        <p class="online-status"></p>
-        <p class="hint"></p>
-      </nav>
-      <a href="?role=controller">Thiết bị này là điện thoại?</a>
+      <section class="seats" aria-live="polite"></section>
+      <nav class="menu" aria-label="Kiểu chơi"><strong>Kiểu chơi</strong>
+        <button data-mode="local2">Hai người</button><span>Đấu với máy</span>
+        <button data-mode="ai" data-level="easy">Dễ</button><button data-mode="ai" data-level="normal">Vừa</button><button data-mode="ai" data-level="hard">Khó</button>
+        <button data-mode="practice">Tự tập</button></nav>
+      <p class="status" role="status"></p>
+      <dialog class="guide-dialog settings"><h2>Cài đặt</h2><div class="phones"></div><form method="dialog"><button>Đóng</button></form></dialog>
     </div>
     <div class="overlay game" hidden>
       <div class="topbar">
-        <button class="quiet" data-act="menu">Về vườn</button>
-        <span class="lineup" aria-label="Nhân vật trong trận"></span>
-        <span class="room"></span>
-        <label class="view-choice" hidden>Góc nhìn <select aria-label="Góc nhìn"><option value="split">Chia đôi — dễ điều khiển</option><option value="side">Toàn sân — nhìn chung</option></select></label>
+        <button class="quiet" data-act="pause" aria-label="Tạm dừng">⏸</button>
+        <span class="room">Motion Arcade</span>
       </div>
       <div class="view-labels" hidden><span class="view-label">Người chơi 1</span><span class="view-label">Người chơi 2</span></div><div class="hud"></div>
       <div class="paused" hidden>
         <h2>Tạm dừng</h2>
         <p></p>
         <button data-act="continue" hidden>Chờ thêm 60 giây</button>
-        <button data-act="menu">Về phòng chờ</button>
+        <div class="pause-actions"><button data-act="resume">Tiếp tục</button>
+        <label class="view-choice" hidden>Đổi góc nhìn <select aria-label="Góc nhìn"><option value="split">Chia đôi</option><option value="side">Toàn sân</option></select></label>
+        <button data-act="menu">Về phòng chờ</button></div>
       </div>
     </div>`;
   const $ = <T extends HTMLElement>(sel: string) => app.querySelector<T>(sel)!;
-  mountHelp(app, "host", true);
-  $(".lobby").append($(".help-actions"));
-  $(".setup-state").after($(".online-status"));
-  $(".room-title").textContent =
-    settings?.name ??
-    (joinCode ? `Phòng ${joinCode}` : "Sân tập và chơi với máy");
-  if (managed) {
-    $(".menu").hidden = true;
-    $(".cancel-setup").textContent = "Làm lại lượt sẵn sàng";
-  }
-  const code = $(".code");
+  mountHelp(app, "host");
+  $(".settings").prepend($(".help-actions"));
+  $(".room-title").textContent = joinCode ? "Phòng chờ" : settings!.name;
+  $(".menu").hidden = !!joinCode || settings?.mode === "online";
   const status = $(".status");
   const phonesEl = $(".phones");
   const say = (text: string, tone = "") => {
@@ -120,23 +87,10 @@ export function showHost(app: HTMLElement) {
   addEventListener("pointerdown", unlockAudio);
   addEventListener("keydown", unlockAudio);
 
-  const stage = new Stage($<HTMLCanvasElement>("canvas"));
-  const picker = mountCharacterPicker($(".character-picker"), (id) =>
-    stage.previewCharacter(id),
-  );
-  let matchCharacters: [string, string] = picker.getSelection();
-  function showLineup() {
-    $(".lineup").textContent = matchCharacters
-      .map((id) => characterDesign(id).name)
-      .join(" · ");
-    $(".lineup").dataset.characters = matchCharacters.join(",");
-  }
+  let stage: Stage | undefined;
   const phones: Phone[] = [];
   let session: PickleballSession | undefined;
   let mode: PlayMode | undefined;
-  /** Online: this computer has opened its room to a challenger. */
-  let waiting = false;
-  let lobbyState: LobbyState | undefined;
   let game: GameInfo | undefined;
   let gameId: string | undefined;
   let appliedRevision = -1;
@@ -168,76 +122,95 @@ export function showHost(app: HTMLElement) {
     url.searchParams.set(pairCode ? "pair" : "code", pairCode ?? roomCode);
     const title = document.createElement("strong");
     title.textContent = pairCode
-      ? `Ghép điện thoại của bạn · ${pairCode}`
-      : "Hai điện thoại · cùng một mã phòng";
+      ? "Quét để ghép điện thoại của bạn"
+      : "Quét để vào sân";
+    const code = document.createElement("b");
+    code.className = "code";
+    code.textContent = pairCode ?? roomCode;
     const link = document.createElement("a");
     link.href = url.href;
-    link.textContent = pairCode
-      ? "Ghép điện thoại của tôi"
-      : "Vào phòng bằng điện thoại";
     link.target = "_blank";
     link.rel = "noopener";
     const img = document.createElement("img");
     img.alt = pairCode ? "QR ghép cá nhân" : "QR chung của phòng";
-    img.width = img.height = 112;
-    QRCode.toDataURL(url.href, { width: 160, margin: 1 })
+    img.width = img.height = 200;
+    QRCode.toDataURL(url.href, { width: 256, margin: 4 })
       .then((data) => (img.src = data))
       .catch(() => img.remove());
-    card.append(title, img, link);
+    link.textContent = location.host;
+    card.append(title, img, code, link);
     area.append(card);
-    for (const slot of [0, 1]) {
-      const detail = document.createElement("p");
-      detail.className = "seat-status";
-      detail.dataset.slot = String(slot);
-      area.append(detail);
+    if (pairCode) {
+      const note = document.createElement("p");
+      note.className = "friend-code";
+      note.textContent = `Máy tính của bạn bè nhập mã phòng ${joinCode ?? roomCode}`;
+      area.append(note);
     }
   }
   function applyLobby(state: LobbyState) {
-    lobbyState = state;
+    if (state.roomName) $(".room-title").textContent = state.roomName;
     state.players.forEach((p) => {
-      const previous = phones[p.slot];
-      phones[p.slot] = {
-        connected: p.connected,
-        rate: previous?.rate ?? 0,
-        count: previous?.count ?? 0,
-        latency: previous?.latency,
-      };
-      const detail = app.querySelector(`.seat-status[data-slot="${p.slot}"]`);
-      if (detail)
-        detail.textContent = `${p.profile.name} · ${characterDesign(p.profile.character).name} · ${!p.connected ? "Chưa kết nối" : p.status.ready ? "Sẵn sàng" : p.status.input === "none" ? "Chọn cách điều khiển" : !p.status.tested ? "Thử tay cầm" : "Chờ xác nhận"}`;
+      phones[p.slot] ??= { rate: 0, count: 0, connected: false };
+      phones[p.slot].connected = p.connected;
     });
-    waiting = state.accepting;
-    $("[data-mode=online-create]").textContent = waiting
-      ? "Huỷ chờ"
-      : "Tạo trận";
     const previousGame = game;
     game = state.game;
-    $(".cancel-setup").hidden = !game || game.phase !== "lobby";
-    const secondCard = app.querySelector<HTMLElement>(
-      '.seat-status[data-slot="1"]',
+    const online = !!joinCode || settings?.mode === "online";
+    const seats = online ? [state.players[0], state.opponent] : state.players;
+    $(".seats").replaceChildren(
+      ...seats.map((p, i) => {
+        const card = document.createElement("article");
+        card.className = "seat-status";
+        card.dataset.slot = String(i);
+        const label = document.createElement("small");
+        label.textContent =
+          online && i === 1 ? "Đối thủ" : `Người chơi ${i + 1}`;
+        const name = document.createElement("strong");
+        name.textContent = p?.disconnected
+          ? "Mất kết nối"
+          : !p?.connected
+            ? "Đang chờ người chơi…"
+            : `${p.profile.name} · ${characterDesign(p.profile.character).name}`;
+        card.append(label, name);
+        if (p?.connected && !p.disconnected) {
+          const design = characterDesign(p.profile.character);
+          const img = document.createElement("img");
+          img.src = `/portraits/${design.id}.png`;
+          img.alt = design.name;
+          card.prepend(img);
+          const steps = document.createElement("ol");
+          steps.className = "seat-steps";
+          const progress = [
+            ["Đã vào", true],
+            ["Nhân vật", p.status.characterChosen],
+            ["Vung thử", p.status.tested],
+            ["Sẵn sàng", p.status.ready],
+          ] as const;
+          for (const [label, done] of progress) {
+            const step = document.createElement("li");
+            step.classList.toggle("done", !!done);
+            step.textContent = `${done ? "✓" : "○"} ${label}`;
+            steps.append(step);
+          }
+          card.append(steps);
+        }
+        return card;
+      }),
     );
-    if (secondCard)
-      secondCard.hidden = state.accepting || game?.kind === "online";
+    if (game?.phase === "lobby" && session) clearSession();
     if (game) {
       phaseEndsAt =
         performance.now() +
         (game.phase === "countdown" ? game.countdownMs : game.waitMs);
       const profiles =
-        game.kind === "local2"
-          ? state.players.map((p) => p.profile)
+        game.kind !== "online"
+          ? (game.kind === "local2"
+              ? state.players
+              : [state.players[game.soloSlot ?? 0]!]
+            ).map((p) => p.profile)
           : game.side === 0
             ? [state.players[0]!.profile, state.opponent?.profile]
             : [state.opponent?.profile, state.players[0]!.profile];
-      $(".setup-state").textContent =
-        game.phase === "lobby"
-          ? "Phòng chờ · mỗi người thử tay cầm rồi bấm Sẵn sàng trên điện thoại."
-          : game.phase === "playing"
-            ? "Đang thi đấu"
-            : "Đang chờ cả hai sẵn sàng";
-      if (state.opponent)
-        onlineStatus(
-          `Đối thủ: ${state.opponent.profile.name} · ${characterDesign(state.opponent.profile.character).name} · ${state.opponent.status.ready ? "Sẵn sàng" : "Đang chỉnh tay cầm"}`,
-        );
       const restoringSession = gameId !== game.id;
       if (game.phase !== "lobby" && restoringSession) {
         session?.dispose();
@@ -246,8 +219,10 @@ export function showHost(app: HTMLElement) {
         checkpointAt = 0;
         appliedRevision = -1;
         start(
-          game.kind === "local2"
-            ? { kind: "local2" }
+          game.kind !== "online"
+            ? game.kind === "ai"
+              ? { kind: "ai", level: game.level ?? "normal" }
+              : { kind: game.kind }
             : {
                 kind: "online",
                 side: game.side,
@@ -258,8 +233,9 @@ export function showHost(app: HTMLElement) {
       if (session && gameId === game.id) {
         profiles.forEach((p, side) => {
           if (p) {
-            matchCharacters[side] = p.character;
-            stage.setCharacter(side, p.character);
+            $(".game").dataset[side === 0 ? "nearCharacter" : "farCharacter"] =
+              p.character;
+            stage!.setCharacter(side, p.character);
           }
         });
         session.setNames(
@@ -269,7 +245,7 @@ export function showHost(app: HTMLElement) {
               : p.name,
           ) as [string, string],
         );
-        showLineup();
+
         app
           .querySelectorAll(".view-label")
           .forEach(
@@ -299,30 +275,10 @@ export function showHost(app: HTMLElement) {
         updatePause();
       }
     } else if (previousGame) {
-      session?.dispose();
-      session = undefined;
-      mode = undefined;
-      gameId = undefined;
-      $(".lobby").hidden = false;
-      $(".game").hidden = true;
-      $(".setup-state").textContent =
-        "Đã về phòng chờ. Kiểm tra tay cầm và xác nhận lại để chơi tiếp.";
+      clearSession();
     }
     renderLobby();
   }
-  const onlineStatus = (text: string) =>
-    ($(".online-status").textContent = text);
-  const setWaiting = (next: boolean) => {
-    waiting = next;
-    $("[data-mode=online-create]").textContent = waiting
-      ? "Huỷ chờ"
-      : "Tạo trận";
-    onlineStatus(
-      waiting
-        ? `Đang chờ đối thủ. Gửi mã phòng ${code.textContent} cho bạn bè để họ bấm Vào trận.`
-        : "",
-    );
-  };
   const connectedSlots = () =>
     phones.flatMap((p, slot) => (p?.connected ? [slot] : []));
 
@@ -330,7 +286,6 @@ export function showHost(app: HTMLElement) {
 
   function renderLobby() {
     const slots = connectedSlots();
-    if (!session) stage.showLobby(slots);
     phonesEl.innerHTML = phones
       .map((p, slot) =>
         p?.connected
@@ -349,61 +304,53 @@ export function showHost(app: HTMLElement) {
     );
     for (const button of app.querySelectorAll<HTMLButtonElement>(
       ".menu [data-mode]",
-    ))
+    )) {
       button.disabled =
-        !networkOnline ||
-        ((button.dataset.mode === "practice" || button.dataset.mode === "ai") &&
-          slots.length === 0) ||
-        !!game;
-    $(".hint").textContent = !slots.length
-      ? "Kết nối điện thoại để bắt đầu."
-      : slots.length < 2
-        ? "Muốn chơi hai người: điện thoại thứ hai nhập cùng mã phòng."
-        : "Đã đủ hai điện thoại.";
+        !networkOnline || !slots.length || game?.phase !== "lobby";
+      button.setAttribute(
+        "aria-pressed",
+        String(
+          button.dataset.mode === game?.kind &&
+            button.dataset.level === game?.level,
+        ),
+      );
+    }
     updatePause();
   }
 
   // ---- starting and leaving a game ----------------------------------------
 
   function start(next: PlayMode) {
-    if (next.kind === "practice" || next.kind === "ai") {
-      conn.send({ type: "end-game" });
-      setWaiting(false);
-    }
-    waiting = false;
     mode = next;
-    $(".view-choice").hidden = next.kind !== "local2";
+    $(".view-choice").hidden = false;
+    const normalView = $<HTMLOptionElement>('option[value="split"]');
+    normalView.textContent = next.kind === "local2" ? "Chia đôi" : "Sau lưng";
+
     $(".view-labels").hidden = next.kind !== "local2";
-    $<HTMLSelectElement>('[aria-label="Góc nhìn"]').value = courtView;
-    stage.hideLobby();
+    $<HTMLSelectElement>('[aria-label="Góc nhìn"]').value =
+      next.kind === "local2" ? courtView : "split";
+    stage ??= new Stage($<HTMLCanvasElement>("canvas"));
     $(".lobby").hidden = true;
     $(".game").hidden = false;
     session = new PickleballSession(stage, $(".hud"), next, {
       say: (slot, text) => toPhones({ k: "say", text }, slot),
       buzz: (slot, ms) => toPhones({ k: "buzz", ms }, slot),
-      finished: managed ? () => toMenu() : undefined,
+      finished: toMenu,
     });
     if (next.kind === "local2") {
       stage.showCourt(courtView);
       $(".view-labels").hidden = courtView !== "split";
     }
-    const chosen = picker.getSelection();
-    matchCharacters =
-      next.kind === "online" && next.side === 1
-        ? [chosen[1], chosen[0]]
-        : chosen;
-    matchCharacters.forEach((id, side) => stage.setCharacter(side, id));
-    showLineup();
-
+    DEFAULT_CHARACTERS.forEach((id, side) => stage!.setCharacter(side, id));
     updatePause();
   }
 
   function toMenu() {
     if (game) conn.send({ type: "end-game" });
-    else if (mode?.kind === "online") conn.send({ type: "leave-match" });
-    game = undefined;
+    clearSession();
+  }
+  function clearSession() {
     gameId = undefined;
-    $(".cancel-setup").hidden = true;
     session?.dispose();
     session = undefined;
     mode = undefined;
@@ -415,48 +362,52 @@ export function showHost(app: HTMLElement) {
 
   /** The game waits whenever a phone it needs is missing. */
   function updatePause() {
-    if (!session || !mode) return;
-    if (game) {
+    if (!session || !game) return;
+    {
       const paused = !networkOnline || game.phase !== "playing";
       session.setPaused(paused);
       $(".paused").hidden = !paused;
+      $(".hud").hidden = paused;
+      $("[data-act=pause]").hidden = paused;
       const seconds = Math.ceil(
         Math.max(0, phaseEndsAt - performance.now()) / 1000,
       );
+      $(".pause-actions").hidden = game.phase !== "paused";
+      $("[data-act=resume]").hidden = !game.manualPause;
       $(".paused h2").textContent =
-        game.phase === "countdown" ? `Bắt đầu trong ${seconds}` : "Tạm dừng";
+        game.phase === "countdown"
+          ? `Bắt đầu trong ${Math.max(1, seconds)}`
+          : "Tạm dừng";
       $(".paused p").textContent = !networkOnline
         ? "Máy tính mất kết nối. Đang nối lại…"
-        : game.phase === "countdown"
-          ? "Cầm chắc điện thoại · chuẩn bị vào sân"
-          : `Đang giữ điểm và vị trí · ${seconds} giây. Kiểm tra tay cầm rồi xác nhận Sẵn sàng trên điện thoại.`;
-      $("[data-act=continue]").hidden = game.phase !== "paused" || seconds > 0;
-      return;
+        : game.manualPause
+          ? ""
+          : game.phase === "countdown"
+            ? "Cầm chắc điện thoại · chuẩn bị vào sân"
+            : `Đang giữ điểm và vị trí · ${seconds} giây. Kiểm tra tay cầm rồi xác nhận Sẵn sàng trên điện thoại.`;
+      $("[data-act=continue]").hidden =
+        game.phase !== "paused" || !!game.manualPause || seconds > 0;
     }
-    const slots = connectedSlots();
-    // Two-player games need both seats; the others just need somebody.
-    const absent =
-      mode.kind === "local2" ? [0, 1].filter((s) => !slots.includes(s)) : [];
-    const missing =
-      mode.kind === "local2" ? absent.length > 0 : slots.length === 0;
-    session.setPaused(missing);
-    $(".paused").hidden = !missing;
-    const who = absent.length
-      ? `của Người chơi ${absent.map((s) => s + 1).join(" và ")} `
-      : "";
-    $(".paused p").textContent =
-      `Điện thoại ${who}mất kết nối. Đang chờ nối lại… Nếu cần, nhập lại mã phòng ${code.textContent}.`;
   }
-
   $<HTMLSelectElement>('[aria-label="Góc nhìn"]').addEventListener(
     "change",
     (e) => {
       const view =
         (e.target as HTMLSelectElement).value === "side" ? "side" : "split";
-      if (mode?.kind !== "local2") return;
+      if (!mode) return;
+      if (mode.kind !== "local2") {
+        stage?.showCourt(
+          view === "side"
+            ? "side"
+            : mode.kind === "online" && mode.side === 1
+              ? "behind-1"
+              : "behind-0",
+        );
+        return;
+      }
       courtView = view;
       saveStored("court-view", view);
-      stage.showCourt(view);
+      stage?.showCourt(view);
       $(".view-labels").hidden = view !== "split";
     },
   );
@@ -469,27 +420,32 @@ export function showHost(app: HTMLElement) {
       conn.send({ type: "leave-room" });
       return;
     }
-    if (target.dataset.act === "menu" || target.dataset.act === "cancel-setup")
+    if (
+      target.dataset.act === "menu" &&
+      confirm("Về phòng chờ và kết thúc trận này?")
+    )
       toMenu();
+    else if (target.dataset.act === "pause") conn.send({ type: "pause-game" });
+    else if (target.dataset.act === "resume")
+      conn.send({ type: "resume-game" });
+    else if (target.dataset.act === "settings")
+      $<HTMLDialogElement>(".settings").showModal();
     else if (target.dataset.act === "continue")
       conn.send({ type: "continue-wait" });
-    else if (target.dataset.mode === "practice") start({ kind: "practice" });
-    else if (target.dataset.mode === "local2")
-      conn.send({ type: "prepare-game", kind: "local2" });
-    else if (target.dataset.mode === "online-create") {
-      setWaiting(!waiting);
-      conn.send({ type: "prepare-game", kind: "online" });
-    } else if (target.dataset.mode === "online-join") {
-      onlineStatus("Đang vào trận…");
+    else if (
+      target.dataset.mode === "ai" ||
+      target.dataset.mode === "practice" ||
+      target.dataset.mode === "local2"
+    )
       conn.send({
-        type: "join-match",
-        code: $<HTMLInputElement>(".match-code").value,
+        type: "select-mode",
+        kind: target.dataset.mode,
+        level: target.dataset.level as AiLevel | undefined,
       });
-    } else if (target.dataset.mode === "ai")
-      start({ kind: "ai", level: target.dataset.level as AiLevel });
   });
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && session) toMenu();
+    if (e.key === "Escape" && game?.phase === "playing")
+      conn.send({ type: "pause-game" });
   });
 
   // ---- phones --------------------------------------------------------------
@@ -497,12 +453,18 @@ export function showHost(app: HTMLElement) {
   function onController(slot: number, msg: ControllerMsg) {
     const phone = phones[slot];
     if (!phone) return;
+    if (
+      session &&
+      game?.soloSlot !== undefined &&
+      slot !== game.soloSlot &&
+      msg.k !== "pong"
+    )
+      return;
     if (session && mode?.kind === "online" && slot !== 0 && msg.k !== "pong")
       return;
     if (msg.k === "o") {
       phone.count++;
-      if (session) session.onOrientation(slot, msg.q);
-      else stage.setLobbyPaddle(slot, msg.q);
+      session?.onOrientation(slot, msg.q);
     } else if (msg.k === "move") {
       session?.onMove(slot, msg.x, msg.y);
     } else if (msg.k === "pong") {
@@ -510,7 +472,6 @@ export function showHost(app: HTMLElement) {
     } else if (msg.k === "swing") {
       if (session) return session.onSwing(slot, msg);
       sounds.swoosh(msg.power);
-      stage.kickLobbyPaddle(slot, msg.power);
       const card = phonesEl.querySelector<HTMLElement>(`[data-slot="${slot}"]`);
       if (card) {
         card.querySelector<HTMLElement>(".power i")!.style.width =
@@ -531,8 +492,7 @@ export function showHost(app: HTMLElement) {
           : {
               type: "create-room",
               token: hostToken,
-              settings,
-              profile: guestProfile(),
+              settings: joinCode ? undefined : settings,
             },
       );
     },
@@ -548,13 +508,14 @@ export function showHost(app: HTMLElement) {
         resumeRetries = 0;
         hostCode = msg.code;
         saveStored("host-session", { code: hostCode, token: hostToken });
-        code.textContent = joinCode ?? msg.code;
-        renderPairing(msg.code, msg.pairCode);
+
+        if (msg.roomName) $(".room-title").textContent = msg.roomName;
+        if (!joinCode || msg.pairCode) renderPairing(msg.code, msg.pairCode);
         if (joinCode && !joined && !hostCodeBeforeResume) {
           joined = true;
           conn.send({ type: "join-match", code: joinCode });
         }
-        $(".room").textContent = `Phòng ${joinCode ?? msg.code}`;
+
         phones.length = 0;
         renderLobby();
       } else if (msg.type === "peer-joined") {
@@ -563,55 +524,14 @@ export function showHost(app: HTMLElement) {
       } else if (msg.type === "peer-left") {
         if (phones[msg.slot]) phones[msg.slot].connected = false;
         renderLobby();
-      } else if (msg.type === "opponent-joined") {
-        // Whoever opened the match plays the near side; a challenge nobody asked for is declined.
-        // The server sends the shared lobby next; it owns the start barrier.
-      } else if (msg.type === "match-joined") {
-        // Wait for lobby-state and both ready confirmations.
       } else if (msg.type === "opponent-left") {
         if (mode?.kind === "online") toMenu();
-        onlineStatus("Đối thủ đã rời trận hoặc chưa sẵn sàng.");
       } else if (msg.type === "from-opponent") {
-        if (mode?.kind === "online") {
-          const data = msg.data as { k?: unknown; id?: unknown } | null;
-          if (
-            data &&
-            (data.k === "character" || data.k === "character-reply")
-          ) {
-            if (isCharacterId(data.id)) {
-              const opponent = mode.side === 0 ? 1 : 0;
-              matchCharacters[opponent] = data.id;
-              stage.setCharacter(opponent, data.id);
-              showLineup();
-              // Reply handles either peer entering the match first, without a loop.
-              if (data.k === "character")
-                conn.send({
-                  type: "to-opponent",
-                  data: {
-                    k: "character-reply",
-                    id: matchCharacters[mode.side],
-                  },
-                });
-            }
-          } else session?.onRemote(msg.data);
-        }
+        if (mode?.kind === "online") session?.onRemote(msg.data);
       } else if (msg.type === "error") {
         if (msg.reason === "session-expired") {
-          if (managed) {
-            returnToLobby("owner-timeout");
-            return;
-          }
-          session?.dispose();
-          session = undefined;
-          mode = undefined;
-          game = undefined;
-          gameId = undefined;
-          $(".game").hidden = true;
-          $(".lobby").hidden = false;
-          hostCode = undefined;
-          conn.send({ type: "create-room", token: hostToken });
-          $(".setup-state").textContent =
-            "Phiên cũ đã hết hạn. Ghép điện thoại vào mã phòng mới.";
+          returnToLobby("owner-timeout");
+          return;
         } else if (msg.reason === "session-in-use") {
           // A reload can open its new socket just before the old close reaches us.
           if (hostCode && ++resumeRetries < 4) {
@@ -633,18 +553,8 @@ export function showHost(app: HTMLElement) {
           );
         }
 
-        if (msg.reason === "match-not-found")
-          onlineStatus("Không tìm thấy trận với mã này.");
-        else if (msg.reason === "match-full")
-          onlineStatus("Trận này đã đủ hai người.");
-        if (
-          managed &&
-          (msg.reason === "match-not-found" || msg.reason === "match-full")
-        )
-          say(
-            "Không thể vào phòng: phòng đã đầy hoặc không còn mở. Bấm Rời phòng để chọn lại trong sảnh.",
-            "bad",
-          );
+        if (msg.reason === "match-not-found") returnToLobby("closed");
+        if (msg.reason === "match-full") returnToLobby("full");
       } else if (msg.type === "from-controller") {
         const data = parseControllerMsg(msg.data);
         if (data) onController(msg.slot, data);
@@ -653,7 +563,7 @@ export function showHost(app: HTMLElement) {
     onClose() {
       networkOnline = false;
       session?.setPaused(true);
-      setWaiting(false);
+
       phones.length = 0;
       renderLobby();
       say(
@@ -701,7 +611,7 @@ export function showHost(app: HTMLElement) {
         snapshot: session.snapshot(),
       });
     }
-    stage.render(dt);
+    if (session) stage?.render();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

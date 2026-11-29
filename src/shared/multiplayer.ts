@@ -7,6 +7,7 @@ export interface PlayerProfile {
   sensitivity: number;
 }
 export interface ControllerStatus {
+  characterChosen?: boolean;
   input: "none" | "sensors" | "buttons";
   calibrated: boolean;
   tested: boolean;
@@ -15,13 +16,17 @@ export interface ControllerStatus {
 export interface LobbyPlayer {
   slot: number;
   connected: boolean;
+  disconnected?: boolean;
   profile: PlayerProfile;
   status: ControllerStatus;
 }
 export type GamePhase = "lobby" | "countdown" | "playing" | "paused";
 export interface GameInfo {
   id: string;
-  kind: "local2" | "online";
+  kind: "local2" | "online" | "ai" | "practice";
+  level?: "easy" | "normal" | "hard";
+  manualPause?: boolean;
+  soloSlot?: number;
   side: 0 | 1;
   phase: GamePhase;
   revision: number;
@@ -31,6 +36,7 @@ export interface GameInfo {
   needsCheckpoint?: boolean;
 }
 export interface LobbyState {
+  roomName?: string;
   players: LobbyPlayer[];
   opponent?: LobbyPlayer;
   game?: GameInfo;
@@ -68,6 +74,7 @@ export function parseProfile(value: unknown): PlayerProfile | null {
 }
 export function canReady(status: ControllerStatus): boolean {
   return (
+    status.characterChosen !== false &&
     status.tested &&
     (status.input === "buttons" ||
       (status.input === "sensors" && status.calibrated))
@@ -78,6 +85,8 @@ export function parseStatus(value: unknown): ControllerStatus | null {
   const s = value as Record<string, unknown>;
   if (
     !["none", "sensors", "buttons"].includes(String(s.input)) ||
+    (s.characterChosen !== undefined &&
+      typeof s.characterChosen !== "boolean") ||
     ["calibrated", "tested", "ready"].some((key) => typeof s[key] !== "boolean")
   )
     return null;

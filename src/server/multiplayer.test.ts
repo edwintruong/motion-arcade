@@ -123,6 +123,18 @@ test("both tested controllers must confirm ready, losing one cancels countdown",
   expect(
     (await stateWith(host, "countdown")).game?.countdownMs,
   ).toBeGreaterThan(0);
+  phones[1]!.send({
+    type: "controller-status",
+    profile: defaultProfile(1),
+    status: { input: "buttons", calibrated: false, tested: true, ready: false },
+  });
+  await stateWith(host, "lobby");
+  phones[1]!.send({
+    type: "controller-status",
+    profile: defaultProfile(1),
+    status: { input: "buttons", calibrated: false, tested: true, ready: true },
+  });
+  await stateWith(host, "countdown");
   phones[1]!.close();
   expect((await stateWith(host, "paused")).game?.waitMs).toBeGreaterThan(0);
 });
@@ -291,7 +303,7 @@ test("guest names are disambiguated and token resumes the automatically assigned
   });
   expect(await second.next("room-joined")).toMatchObject({
     slot: 1,
-    profile: { name: "An (2)" },
+    profile: { name: "An (2)", character: "aiko" },
   });
   second.close();
   await host.next("peer-left");
@@ -299,7 +311,7 @@ test("guest names are disambiguated and token resumes the automatically assigned
   back.send({ type: "join-room", code, token: "guest-second-123456" });
   expect(await back.next("room-joined")).toMatchObject({
     slot: 1,
-    profile: { name: "An (2)" },
+    profile: { name: "An (2)", character: "aiko" },
   });
 });
 
@@ -317,7 +329,7 @@ test("public directory hides private rooms and personal pairing binds the correc
   const created = await owner.next("room-created");
   if (created.type !== "room-created") throw Error();
   expect(await watcher.next("room-directory")).toMatchObject({
-    rooms: [{ name: "Vườn An", owner: "An", occupancy: 1 }],
+    rooms: [{ name: "Vườn An", occupancy: 0, joinable: true }],
   });
   const phone = await client();
   phone.send({
@@ -332,6 +344,7 @@ test("public directory hides private rooms and personal pairing binds the correc
     type: "pair-controller",
     code: created.pairCode!,
     token: "phone-public-123456",
+    profile: { ...defaultProfile(0), name: "An" },
   });
   expect(await phone.next("room-joined")).toMatchObject({
     profile: { name: "An" },
@@ -413,11 +426,13 @@ test("two computers keep separate controllers and owner timeout cannot be extend
     type: "pair-controller",
     code: a.pairCode!,
     token: "phone-owner-two-1234",
+    profile: { ...defaultProfile(0), name: "An" },
   });
   pb.send({
     type: "pair-controller",
     code: pairing.pairCode!,
     token: "phone-guest-two-1234",
+    profile: { ...defaultProfile(0), name: "Bình" },
   });
   expect(await pa.next("room-joined")).toMatchObject({
     code: a.code,
@@ -561,7 +576,7 @@ test("named rooms remain isolated when one owner closes", async () => {
   expect(state.players[0]?.connected).toBe(true);
 });
 
-test("leaving an online controller preserves the computer's player identity for re-pairing", async () => {
+test("replacing a phone uses the new phone's identity on an online screen", async () => {
   const host = await client();
   host.send({
     type: "create-room",
@@ -585,8 +600,158 @@ test("leaving an online controller preserves the computer's player identity for 
     type: "pair-controller",
     code: room.pairCode!,
     token: "identity-phone-new-123",
+    profile: { ...defaultProfile(0), name: "Bình", character: "bao" },
   });
   expect(await replacement.next("room-joined")).toMatchObject({
-    profile: { name: "An", character: "aiko" },
+    profile: { name: "Bình", character: "bao" },
+  });
+});
+
+test("a private QR can be previewed before joining and becomes unavailable while its screen is away", async () => {
+  const host = await client();
+  const token = "private-host-token-123";
+  host.send({
+    type: "create-room",
+    token,
+    settings: { name: "Sân riêng", mode: "online", visibility: "private" },
+  });
+  const created = await host.next("room-created");
+  if (created.type !== "room-created") throw Error();
+  const phone = await client();
+  phone.send({ type: "lookup-room", code: created.code });
+  expect(await phone.next("error")).toMatchObject({
+    reason: "pairing-required",
+  });
+  phone.send({ type: "lookup-room", code: created.pairCode! });
+  expect(await phone.next("room-preview")).toMatchObject({ name: "Sân riêng" });
+  phone.send({
+    type: "pair-controller",
+    code: created.pairCode!,
+    token: "preview-phone-token",
+  });
+  await phone.next("room-joined");
+  host.close();
+  await phone.next("host-away");
+  const visitor = await client();
+  visitor.send({ type: "lookup-room", code: created.pairCode! });
+  expect(await visitor.next("error")).toMatchObject({
+    reason: "room-not-found",
+  });
+});
+
+test("manual pause freezes until resumed, and explicit cancellation of the recovery countdown returns to the lobby", async () => {
+  const host = await client();
+  host.send({
+    type: "create-room",
+    token: "solo-owner-token-123",
+    settings: { mode: "local2", name: "Sân", visibility: "private" },
+  });
+  const created = await host.next("room-created");
+  if (created.type !== "room-created") throw Error();
+  const phone = await client();
+  const profile = defaultProfile(1);
+  const status = {
+    input: "buttons" as const,
+    calibrated: false,
+    tested: true,
+    ready: true,
+  };
+  phone.send({
+    type: "join-room",
+    code: created.code,
+    slot: 1,
+    token: "solo-phone-token-123",
+    profile,
+  });
+  await phone.next("room-joined");
+  host.send({ type: "select-mode", kind: "practice" });
+  phone.send({ type: "controller-status", profile, status });
+  const game = (await stateWith(host, "countdown")).game!;
+  expect(game.soloSlot).toBe(1);
+  await new Promise((resolve) => setTimeout(resolve, 3100));
+  await stateWith(host, "playing");
+  phone.send({ type: "pause-game" });
+  const paused = (await stateWith(host, "paused")).game!;
+  expect(paused.manualPause).toBe(true);
+  phone.send({ type: "resume-game" });
+  host.send({
+    type: "checkpoint",
+    gameId: game.id,
+    snapshot: { point: 1 },
+    pauseRevision: paused.revision,
+  });
+  await stateWith(host, "playing");
+  phone.close();
+  await stateWith(host, "paused");
+  const back = await client();
+  back.send({
+    type: "join-room",
+    code: created.code,
+    token: "solo-phone-token-123",
+  });
+  await back.next("room-joined");
+  const recovering = (await stateWith(back, "paused")).game!;
+  host.send({
+    type: "checkpoint",
+    gameId: game.id,
+    snapshot: { point: 2 },
+    pauseRevision: recovering.revision,
+  });
+  back.send({ type: "controller-status", profile, status });
+  await stateWith(back, "countdown");
+  back.send({
+    type: "controller-status",
+    profile,
+    status: { ...status, ready: false },
+  });
+  await stateWith(back, "lobby");
+  back.send({ type: "controller-status", profile, status });
+  expect((await stateWith(back, "countdown")).game?.snapshot).toEqual({
+    point: 2,
+  });
+}, 10000);
+
+test("a conflicting portrait choice is rejected so the second phone can choose again", async () => {
+  const { code } = await room();
+  const first = await client();
+  const second = await client();
+  for (const [slot, phone] of [first, second].entries()) {
+    phone.send({
+      type: "join-room",
+      code,
+      slot,
+      token: `choice-${slot}-phone-token`,
+    });
+    await phone.next("room-joined");
+  }
+  const status = {
+    input: "buttons" as const,
+    characterChosen: true,
+    calibrated: false,
+    tested: true,
+    ready: true,
+  };
+  const character = "mimi";
+  first.send({
+    type: "controller-status",
+    profile: { ...defaultProfile(0), character },
+    status,
+  });
+  // The first phone's accepted profile reaches it before the second requests the same character.
+  for (;;) {
+    const update = await first.next("lobby-state");
+    if (
+      update.type === "lobby-state" &&
+      update.state.players[0]?.profile.character === character
+    )
+      break;
+  }
+  second.send({
+    type: "controller-status",
+    profile: { ...defaultProfile(1), character },
+    status,
+  });
+  expect(await second.next("error")).toMatchObject({
+    reason: "character-taken",
   });
 });

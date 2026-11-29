@@ -1,3 +1,4 @@
+import { CHARACTER_DESIGNS } from "../shared/characters";
 import {
   parseRoomSettings,
   type RoomSettings,
@@ -11,6 +12,7 @@ import {
   type LobbyPlayer,
   type PlayerProfile,
   type GamePhase,
+  type GameInfo,
 } from "../shared/multiplayer";
 import type { Server } from "node:http";
 import { randomInt, randomUUID } from "node:crypto";
@@ -21,13 +23,14 @@ import {
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   type ClientMessage,
+  isPairCode,
   type ServerMessage,
 } from "../shared/protocol";
 
 /** One computer (the host, showing the game) and its phones, one per seat. */
 interface Room {
+  createdAt: number;
   settings?: RoomSettings;
-  ownerName?: string;
   parent?: Room;
   pairCode?: string;
   code: string;
@@ -46,7 +49,11 @@ interface Room {
 interface Game {
   id: string;
   rooms: Room[];
-  kind: "local2" | "online";
+  kind: GameInfo["kind"];
+  level?: GameInfo["level"];
+  manualPause?: boolean;
+  resumeAfterFreeze?: boolean;
+  soloSlot?: number;
   phase: GamePhase;
   revision: number;
   startsAt: number;
@@ -76,6 +83,9 @@ function parse(raw: string): ClientMessage | null {
       slot === undefined ||
       (Number.isInteger(slot) && slot >= 0 && slot < MAX_CONTROLLERS);
     switch (m?.type) {
+      case "lookup-room":
+        if (typeof m.code === "string") return { type: m.type, code: m.code };
+        break;
       case "resume-room":
         if (typeof m.code === "string" && token)
           return { type: "resume-room", code: m.code, token };
@@ -95,21 +105,32 @@ function parse(raw: string): ClientMessage | null {
             pauseRevision: m.pauseRevision,
           };
         break;
+      case "select-mode":
+        if (
+          ["local2", "ai", "practice"].includes(m.kind) &&
+          (m.level === undefined ||
+            ["easy", "normal", "hard"].includes(m.level))
+        )
+          return { type: m.type, kind: m.kind, level: m.level };
+        break;
+      case "pause-game":
+      case "resume-game":
       case "watch-rooms":
       case "leave-room":
       case "close-room":
         return { type: m.type };
       case "pair-controller":
         if (typeof m.code === "string" && token)
-          return { type: m.type, code: m.code, token };
+          return {
+            type: m.type,
+            code: m.code,
+            token,
+            profile: parseProfile(m.profile) ?? undefined,
+          };
         break;
       case "create-room": {
         const settings = parseRoomSettings(m.settings);
-        if (
-          m.settings !== undefined &&
-          (!settings || !token || !parseProfile(m.profile))
-        )
-          break;
+        if (m.settings !== undefined && (!settings || !token)) break;
         return {
           type: "create-room",
           token,
@@ -172,16 +193,26 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
   const watchers = new Set<WebSocket>();
   function directory() {
     const listings: RoomListing[] = [...rooms.values()]
-      .filter((r) => r.settings?.visibility === "public" && !r.parent)
+      .filter(
+        (r) =>
+          r.settings?.visibility === "public" &&
+          !r.parent &&
+          r.host.readyState === WebSocket.OPEN,
+      )
       .map((r) => ({
         ...r.settings!,
         code: r.code,
-        owner: r.ownerName!,
+        createdAt: r.createdAt,
         occupancy:
+          r.players.filter((p) => p.connected).length +
+          (r.opponent?.host.readyState === WebSocket.OPEN &&
+          r.opponent.players[0]!.connected
+            ? 1
+            : 0),
+        joinable:
           r.settings!.mode === "online"
-            ? 1 + Number(!!r.opponent)
-            : r.players.filter((p, i) => p.connected || !!r.reservations[i])
-                .length,
+            ? !r.opponent
+            : r.players.some((p) => !p.connected && !r.reservations[p.slot]),
         phase: r.game && r.game.phase !== "lobby" ? "playing" : "waiting",
       }));
     watchers.forEach((ws) =>
@@ -220,6 +251,22 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
     }
   }
 
+  function liveRoom(room: Room | undefined): room is Room {
+    return (
+      !!room &&
+      room.host.readyState === WebSocket.OPEN &&
+      (!room.parent || room.parent.host.readyState === WebSocket.OPEN)
+    );
+  }
+
+  function findPairCode(code: string) {
+    return [...rooms.values()].find((r) => r.pairCode === code);
+  }
+
+  function personalPairing(room: Room) {
+    return room.settings?.mode === "online" || !!room.parent;
+  }
+
   function broadcast(room: Room) {
     directory();
     if (!room.token) return;
@@ -231,13 +278,22 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
     const msg: ServerMessage = {
       type: "lobby-state",
       state: {
+        roomName: (room.parent ?? room).settings?.name,
         players: room.players,
-        opponent,
+        opponent: opponent && {
+          ...opponent,
+          disconnected:
+            opponent.disconnected ||
+            room.opponent?.host.readyState !== WebSocket.OPEN,
+        },
         accepting: room.accepting,
         game: g
           ? {
               id: g.id,
               kind: g.kind,
+              level: g.level,
+              manualPause: g.manualPause,
+              soloSlot: g.soloSlot,
               side: g.rooms[0] === room ? 0 : 1,
               phase: g.phase,
               revision: g.revision,
@@ -256,59 +312,103 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
     send(room.host, msg);
     room.controllers.forEach((c) => send(c, msg));
   }
-  function gameReady(g: Game) {
+  function requiredPlayers(g: Game, room: Room) {
+    return g.kind === "local2"
+      ? room.players
+      : [room.players[g.soloSlot ?? 0]!];
+  }
+
+  function devicesConnected(g: Game) {
     return g.rooms.every(
       (r) =>
         r.host.readyState === WebSocket.OPEN &&
-        (g.kind === "local2" ? r.players : r.players.slice(0, 1)).every(
-          (p) => p.connected && p.status.ready,
-        ),
+        requiredPlayers(g, r).every((p) => p.connected),
     );
   }
+
+  function gameReady(g: Game) {
+    return (
+      devicesConnected(g) &&
+      g.rooms.every((r) => requiredPlayers(g, r).every((p) => p.status.ready))
+    );
+  }
+
+  function pauseForReconnect(g: Game) {
+    const alreadyPaused = g.phase === "paused";
+    clearTimeout(g.timer);
+    g.rooms.forEach((r) => r.players.forEach((p) => (p.status.ready = false)));
+    g.manualPause = false;
+    g.resumeAfterFreeze = false;
+    // A manual pause may already have an up-to-date frozen snapshot.
+    if (!alreadyPaused)
+      g.freezePending = g.rooms[0]!.host.readyState === WebSocket.OPEN;
+    g.phase = "paused";
+    g.startsAt = 0;
+    g.waitUntil = Date.now() + 60_000;
+    g.revision++;
+  }
+
   function refreshGame(room: Room) {
     const g = room.game;
-    if (!g) {
-      broadcast(room);
-      return;
-    }
-    if (gameReady(g) && !g.freezePending) {
-      if (g.phase === "lobby" || g.phase === "paused") {
-        if (g.phase === "paused" && g.waitUntil <= Date.now()) {
-          g.rooms.forEach(broadcast);
-          return;
-        }
+    if (!g) return broadcast(room);
+    if (
+      (g.kind === "ai" || g.kind === "practice") &&
+      g.phase === "lobby" &&
+      !g.snapshot
+    )
+      g.soloSlot =
+        room.players.find((p) => p.connected && p.status.ready)?.slot ?? 0;
+
+    if (
+      g.phase === "paused" &&
+      (g.manualPause || g.resumeAfterFreeze) &&
+      !gameReady(g)
+    ) {
+      pauseForReconnect(g);
+    } else if (g.phase === "countdown" && !gameReady(g)) {
+      if (devicesConnected(g)) {
+        // A player cancelled before service. Keep any recovery snapshot for the next start.
+        clearTimeout(g.timer);
+        g.phase = "lobby";
+        g.startsAt = 0;
+        g.revision++;
+      } else {
+        pauseForReconnect(g);
+      }
+    } else if (g.phase === "playing" && !gameReady(g)) {
+      pauseForReconnect(g);
+    } else if (
+      (g.phase === "paused" || g.phase === "lobby") &&
+      gameReady(g) &&
+      !g.freezePending &&
+      !g.manualPause &&
+      (!g.waitUntil || g.waitUntil > Date.now())
+    ) {
+      if (g.resumeAfterFreeze) {
+        g.phase = "playing";
+        g.resumeAfterFreeze = false;
+      } else {
         g.phase = "countdown";
         g.startsAt = Date.now() + 3000;
-        g.revision++;
         g.timer = setTimeout(() => {
-          if (!gameReady(g)) {
-            refreshGame(room);
-            return;
-          }
+          if (!gameReady(g)) return refreshGame(room);
           g.phase = "playing";
           g.revision++;
           g.rooms.forEach(broadcast);
         }, 3000);
         g.timer.unref();
       }
-    } else if (g.phase === "countdown" || g.phase === "playing") {
-      g.rooms.forEach((r) =>
-        r.players.forEach((p) => (p.status.ready = false)),
-      );
-      clearTimeout(g.timer);
-      g.freezePending = g.rooms[0]!.host.readyState === WebSocket.OPEN;
-      g.phase = "paused";
-      g.startsAt = 0;
-      g.waitUntil = Date.now() + 60_000;
+      g.waitUntil = 0;
       g.revision++;
     }
     g.rooms.forEach(broadcast);
   }
-  function newGame(members: Room[], kind: Game["kind"]) {
+  function newGame(members: Room[], kind: Game["kind"], level?: Game["level"]) {
     const g: Game = {
       id: randomUUID(),
       rooms: members,
       kind,
+      level,
       phase: "lobby",
       revision: 0,
       startsAt: 0,
@@ -342,7 +442,7 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
     const members = g.rooms,
       kind = g.kind;
     endGame(room);
-    newGame(members, kind);
+    newGame(members, kind, g.level);
   }
   function leaveGuestScreen(room: Room) {
     const owner = room.parent;
@@ -384,6 +484,7 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
     } else {
       room.controllers[slot] = undefined;
       room.players[slot]!.connected = false;
+      room.players[slot]!.disconnected = true;
       room.players[slot]!.status.ready = false;
       if (room.reservations[slot])
         room.reservations[slot]!.until = Date.now() + 60_000;
@@ -405,19 +506,23 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
     slot: number,
     profile: PlayerProfile,
   ): PlayerProfile {
-    const names = room.players
-      .filter(
-        (p) =>
-          p.slot !== slot &&
-          (p.connected ||
-            room.reservations[p.slot] ||
-            (room.settings?.mode === "online" && p.slot === 0)),
-      )
-      .map((p) => p.profile.name);
+    const occupied = (r: Room) =>
+      r.players.filter((p) => p.connected || r.reservations[p.slot]);
+    const others = occupied(room)
+      .filter((p) => p.slot !== slot)
+      .concat(room.opponent ? occupied(room.opponent) : []);
+    const names = others.map((p) => p.profile.name);
+    const used = new Set(others.map((p) => p.profile.character));
+    const character = used.has(profile.character)
+      ? room.players[slot]!.connected &&
+        !used.has(room.players[slot]!.profile.character)
+        ? room.players[slot]!.profile.character
+        : CHARACTER_DESIGNS.find((c) => !used.has(c.id))!.id
+      : profile.character;
     let name = profile.name;
     for (let n = 2; names.includes(name); n++)
       name = `${profile.name.slice(0, 19)} (${n})`;
-    return { ...profile, name };
+    return { ...profile, name, character };
   }
 
   function join(
@@ -432,15 +537,13 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
       return send(ws, { type: "error", reason: "already-in-room" });
     const code = rawCode.trim().toUpperCase();
     const room = rooms.get(code);
-    if (!room) return send(ws, { type: "error", reason: "room-not-found" });
-    if (
-      (room.settings?.mode === "online" || room.parent) &&
-      !pairing &&
-      !room.reservations.some((r) => r?.token === token)
-    )
+    const returning =
+      room && token && room.reservations.some((r) => r?.token === token);
+    if (!room || (!returning && !liveRoom(room)))
+      return send(ws, { type: "error", reason: "room-not-found" });
+    if (personalPairing(room) && !pairing && !returning)
       return send(ws, { type: "error", reason: "pairing-required" });
-    const limit =
-      room.settings?.mode === "online" || room.parent ? 1 : MAX_CONTROLLERS;
+    const limit = personalPairing(room) ? 1 : MAX_CONTROLLERS;
     if (
       token &&
       [...rooms.values()].some(
@@ -474,8 +577,13 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
           : 0;
     while (slot < limit && !free(slot)) slot++;
     if (slot >= limit) return send(ws, { type: "error", reason: "room-full" });
-    if (profile && reserved < 0 && !pairing)
-      room.players[slot]!.profile = uniqueProfile(room, slot, profile);
+    if (reserved < 0)
+      room.players[slot]!.profile = uniqueProfile(
+        room,
+        slot,
+        profile ?? defaultProfile(slot),
+      );
+    room.players[slot]!.disconnected = false;
     room.controllers[slot] = ws;
     room.players[slot]!.connected = true;
     room.players[slot]!.status = idleController();
@@ -498,13 +606,24 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
         watchers.add(ws);
         directory();
         return;
+      case "lookup-room": {
+        const code = msg.code.trim().toUpperCase();
+        const target = isPairCode(code) ? findPairCode(code) : rooms.get(code);
+        if (!liveRoom(target))
+          return send(ws, { type: "error", reason: "room-not-found" });
+        if (personalPairing(target) && !isPairCode(code))
+          return send(ws, { type: "error", reason: "pairing-required" });
+        return send(ws, {
+          type: "room-preview",
+          code,
+          name: (target.parent ?? target).settings?.name ?? "Motion Arcade",
+        });
+      }
       case "pair-controller": {
-        const target = [...rooms.values()].find(
-          (r) => r.pairCode === msg.code.trim().toUpperCase(),
-        );
+        const target = findPairCode(msg.code.trim().toUpperCase());
         if (!target)
           return send(ws, { type: "error", reason: "room-not-found" });
-        return join(ws, target.code, 0, msg.token, undefined, true);
+        return join(ws, target.code, 0, msg.token, msg.profile, true);
       }
       case "close-room":
         if (seat?.slot !== "host" || !seat.room.settings || seat.room.parent)
@@ -518,8 +637,8 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
         } else {
           leave(ws);
           seat.room.reservations[seat.slot] = undefined;
-          if (!seat.room.parent && seat.room.settings?.mode !== "online")
-            seat.room.players[seat.slot]!.profile = defaultProfile(seat.slot);
+          seat.room.players[seat.slot]!.disconnected = false;
+          seat.room.players[seat.slot]!.profile = defaultProfile(seat.slot);
           resetGame(seat.room);
           send(ws, { type: "room-closed", reason: "left" });
         }
@@ -544,6 +663,7 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
         send(ws, {
           type: "room-created",
           code: room.code,
+          roomName: (room.parent ?? room).settings?.name,
           ...(room.pairCode ? { pairCode: room.pairCode } : {}),
         });
         refreshGame(room);
@@ -585,8 +705,8 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
           return send(ws, { type: "error", reason: "already-in-room" });
         const room: Room = {
           code: newCode(),
+          createdAt: Date.now(),
           settings: msg.settings,
-          ownerName: msg.profile?.name,
           pairCode:
             msg.settings?.mode === "online"
               ? randomUUID()
@@ -606,12 +726,13 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
             status: idleController(),
           })),
         };
-        if (msg.profile) room.players[0]!.profile = msg.profile;
+
         rooms.set(room.code, room);
         seats.set(ws, { room, slot: "host" });
         send(ws, {
           type: "room-created",
           code: room.code,
+          roomName: (room.parent ?? room).settings?.name,
           ...(room.pairCode ? { pairCode: room.pairCode } : {}),
         });
         if (room.settings?.mode === "local2") newGame([room], "local2");
@@ -623,14 +744,58 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
       case "controller-status": {
         if (!seat || seat.slot === "host") break;
         const p = seat.room.players[seat.slot]!;
-        p.profile = uniqueProfile(seat.room, seat.slot, {
-          ...msg.profile,
-          name:
-            seat.room.settings?.mode === "online" || seat.room.parent
-              ? p.profile.name
-              : msg.profile.name,
-        });
-        p.status = msg.status;
+        p.profile = uniqueProfile(seat.room, seat.slot, msg.profile);
+        if (
+          msg.status.characterChosen &&
+          p.profile.character !== msg.profile.character
+        ) {
+          p.status = { ...idleController(), characterChosen: false };
+          send(ws, { type: "error", reason: "character-taken" });
+        } else {
+          p.status = msg.status;
+        }
+        refreshGame(seat.room);
+        return;
+      }
+      case "select-mode": {
+        if (
+          seat?.slot !== "host" ||
+          seat.room.settings?.mode !== "local2" ||
+          seat.room.game?.phase !== "lobby"
+        )
+          break;
+        const g = seat.room.game;
+        if (g.kind !== msg.kind || g.level !== msg.level) {
+          g.snapshot = undefined;
+          g.waitUntil = 0;
+          g.soloSlot = undefined;
+        }
+        g.kind = msg.kind;
+        g.level = msg.level;
+        refreshGame(seat.room);
+        return;
+      }
+      case "pause-game": {
+        const g = seat?.room.game;
+        if (!seat || !g || g.phase !== "playing") return;
+        if (
+          seat.slot !== "host" &&
+          !requiredPlayers(g, seat.room).includes(seat.room.players[seat.slot]!)
+        )
+          return;
+        g.manualPause = true;
+        g.freezePending = true;
+        g.phase = "paused";
+        g.revision++;
+        g.waitUntil = 0;
+        g.rooms.forEach(broadcast);
+        return;
+      }
+      case "resume-game": {
+        const g = seat?.room.game;
+        if (!seat || !g?.manualPause) return;
+        g.manualPause = false;
+        g.resumeAfterFreeze = true;
         refreshGame(seat.room);
         return;
       }
@@ -686,22 +851,21 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
         if (seat?.slot !== "host") break;
         const mine = seat.room;
         const theirs = rooms.get(msg.code.trim().toUpperCase());
-        if (!theirs || theirs === mine)
+        if (
+          !theirs ||
+          theirs === mine ||
+          theirs.host.readyState !== WebSocket.OPEN
+        )
           return send(ws, { type: "error", reason: "match-not-found" });
+        if (theirs.opponent)
+          return send(ws, { type: "error", reason: "match-full" });
         if (theirs.token && !theirs.accepting)
           return send(ws, { type: "error", reason: "match-not-found" });
         if (mine.game || theirs.game)
           return send(ws, { type: "error", reason: "match-full" });
-        if (theirs.opponent)
-          return send(ws, { type: "error", reason: "match-full" });
         unlink(mine);
         if (theirs.settings) {
           mine.parent = theirs;
-          mine.players[0]!.profile = uniqueProfile(
-            theirs,
-            -1,
-            mine.players[0]!.profile,
-          );
           mine.pairCode = randomUUID()
             .replaceAll("-", "")
             .slice(0, PAIR_CODE_LENGTH)
@@ -710,10 +874,17 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
             type: "room-created",
             code: mine.code,
             pairCode: mine.pairCode,
+            roomName: theirs.settings.name,
           });
         }
         mine.opponent = theirs;
         theirs.opponent = mine;
+        if (mine.players[0]!.connected)
+          mine.players[0]!.profile = uniqueProfile(
+            mine,
+            0,
+            mine.players[0]!.profile,
+          );
         send(ws, { type: "match-joined", code: theirs.code });
         send(theirs.host, { type: "opponent-joined" });
         if (mine.token && theirs.token) newGame([theirs, mine], "online");

@@ -1,7 +1,13 @@
 import { afterAll, afterEach, expect, test } from "vitest";
 import { webkit, type Browser } from "playwright";
 import { BASE } from "./server";
-import { closeBrowser, closePages, openHost, swing } from "./helpers";
+import {
+  chooseCharacter,
+  closeBrowser,
+  closePages,
+  openHost,
+  swing,
+} from "./helpers";
 let safari: Browser | undefined;
 afterEach(async () => {
   await closePages();
@@ -66,6 +72,7 @@ test("WebKit phone: denied permission can use buttons, then retry sensors and co
     localStorage.setItem("guide-seen-controller", "true");
   });
   await phone.goto(`${BASE}/?role=controller&code=${host.code}&slot=0`);
+  await chooseCharacter(phone);
   await phone.click("[data-act=enable]");
   await phone.waitForSelector("text=Chưa được cấp quyền");
   expect(await phone.evaluate(() => (window as any).permissionCalls)).toEqual([
@@ -76,9 +83,10 @@ test("WebKit phone: denied permission can use buttons, then retry sensors and co
   await phone.click("[data-swing=forehand]");
   await phone.click("[data-act=ready]");
   await host.page.waitForFunction(() =>
-    document.querySelector(".seat-status")?.textContent?.includes("Sẵn sàng"),
+    document.querySelector(".seat-status")?.textContent?.includes("✓ Sẵn sàng"),
   );
-  await phone.click("[data-act=retry]");
+  await phone.locator(".profile-options summary").click();
+  await phone.click("[data-act=input-settings]");
   await phone.evaluate(() => ((window as any).sensorPermission = "granted"));
   await phone.click("[data-act=enable]");
   await phone.waitForSelector("[data-act=calibrate]:visible");
@@ -86,7 +94,7 @@ test("WebKit phone: denied permission can use buttons, then retry sensors and co
   await swing(phone);
   await phone.click("[data-act=ready]");
   await host.page.waitForFunction(() =>
-    document.querySelector(".seat-status")?.textContent?.includes("Sẵn sàng"),
+    document.querySelector(".seat-status")?.textContent?.includes("✓ Sẵn sàng"),
   );
   expect(errors).toEqual([]);
 });

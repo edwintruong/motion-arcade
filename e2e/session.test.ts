@@ -4,6 +4,7 @@ import {
   closeBrowser,
   closePages,
   newContext,
+  chooseCharacter,
   openHost,
   openPhone,
   shot,
@@ -30,11 +31,12 @@ test("losing the phone pauses the game; it rejoins its room by itself and play r
 
   await phone.page.goto("about:blank"); // the phone drops off
   await host.page.waitForSelector(".paused:visible");
-  await host.page.waitForSelector(`text=nhập lại mã phòng ${host.code}`);
+  await host.page.waitForSelector("text=Đang giữ điểm và vị trí");
   await shot(host.page, "09-paused");
 
   await phone.page.goto(`${BASE}/?role=controller`); // it comes back: no code typed
-  await phone.page.waitForSelector(`text=Đã kết nối phòng ${host.code}`);
+  await chooseCharacter(phone.page);
+  await readyButtons(phone.page);
   await host.page.waitForSelector(".paused", { state: "hidden" });
   expect(await host.page.isVisible(".scoreboard")).toBe(true);
 });
@@ -57,7 +59,8 @@ test("the phone asks to keep its screen awake while playing", async () => {
   await page.goto(`${BASE}/?role=controller`);
   await page.fill("input[name=code]", host.code);
   await page.click("form button");
-  await page.click("[data-act=enable]");
+  await chooseCharacter(page);
+  await page.click("[data-act=buttons]");
   await page.waitForFunction(() => (window as any).wakeLockRequests > 0);
 });
 
@@ -66,9 +69,8 @@ test("two players, one screen: each phone plays its own side of a scored match",
   const one = await openPhone(host.code, { name: "An" });
   expect(await host.page.isEnabled("[data-mode=local2]")).toBe(true); // Setup may open before both phones join.
   const two = await openPhone(host.code, { name: "Bình" });
-  await one.page.waitForSelector("text=Bạn là Người chơi 1");
-  await two.page.waitForSelector("text=Bạn là Người chơi 2");
-  await host.page.click("[data-mode=local2]");
+  expect(await one.page.getAttribute(".identity", "data-slot")).toBe("0");
+  expect(await two.page.getAttribute(".identity", "data-slot")).toBe("1");
   await one.page.waitForSelector("text=Vung để giao bóng");
   await two.page.waitForSelector("text=Chuẩn bị đỡ bóng");
 
@@ -99,12 +101,12 @@ test("a third phone is turned away, and a missing player pauses a two-player mat
   await third.click("form button");
   await third.waitForSelector("text=Phòng này đã đủ điện thoại");
 
-  await host.page.click("[data-mode=local2]");
   await host.page.waitForSelector(".game:visible");
   await host.page.waitForSelector(".paused", { state: "hidden" });
   await two.page.goto("about:blank");
   await host.page.waitForSelector(".paused:visible");
   await two.page.goto(`${BASE}/?role=controller`);
+  await chooseCharacter(two.page);
   await one.page.click("[data-act=ready]");
   await readyButtons(two.page);
   await host.page.waitForSelector(".paused", { state: "hidden" });

@@ -1,10 +1,4 @@
-import { readStored, saveStored } from "./storage";
-
-export function mountHelp(
-  app: HTMLElement,
-  role: "host" | "controller",
-  firstVisit = false,
-) {
+export function mountHelp(app: HTMLElement, role: "host" | "controller") {
   if (app.querySelector(".help-actions")) return;
   const actions = document.createElement("nav");
   actions.className = "help-actions";
@@ -20,18 +14,10 @@ export function mountHelp(
     return el;
   }
   function help() {
-    const el = dialog(
+    dialog(
       "Cùng vào sân trong 3 bước",
-      `<ol><li><strong>Vào phòng.</strong> ${role === "host" ? "Nhập tên, tạo phòng hoặc chọn phòng trong sảnh. Chọn một màn hình chia đôi hay hai màn hình riêng." : "Nhập tên rồi quét QR chung hoặc nhập mã phòng trên máy tính. Nếu mỗi người có máy tính riêng, dùng mã ghép cá nhân trên máy của mình."}</li><li><strong>Ghép và thử vợt.</strong> Hai điện thoại tự nhận vị trí; không cần chọn Người chơi 1/2. Mở web HTTPS: iPhone dùng Safari, Android dùng Chrome. Bấm Bật cảm biến, cấp quyền, căn chỉnh và thử vung. Có thể chọn Dùng nút bấm.</li><li><strong>Sẵn sàng và chơi.</strong> Cả hai bấm Sẵn sàng trên điện thoại, chờ 3 giây. Màn hình chia đôi nhìn dọc sân theo từng người. Hết trận về phòng để chơi lại.</li></ol><p>Cầm chắc điện thoại, đứng cách nhau và đồ vật xung quanh.</p><button class="quiet" data-skip>Bỏ qua</button>`,
+      `<ol><li><strong>Vào phòng.</strong> ${role === "host" ? "Tạo phòng hoặc vào phòng bằng mã. Chọn một màn hình chia đôi hay hai màn hình riêng." : "Quét QR hoặc nhập mã hiện trên máy tính, rồi nhập tên. Nếu mỗi người có máy tính riêng, dùng mã ghép cá nhân trên máy của mình."}</li><li><strong>Ghép và thử vợt.</strong> Chọn nhân vật trên điện thoại. Mở web HTTPS: iPhone dùng Safari, Android dùng Chrome. Bấm Bật cảm biến, cấp quyền, căn chỉnh và thử vung. Có thể chọn Dùng nút bấm.</li><li><strong>Sẵn sàng và chơi.</strong> Bấm Sẵn sàng trên điện thoại, chờ đếm ngược 3 giây. Màn hình chia đôi nhìn dọc sân theo từng người. Hết trận về phòng để chơi lại.</li></ol><p>Cầm chắc điện thoại, đứng cách nhau và đồ vật xung quanh.</p>`,
     );
-    const seen = () => saveStored(`guide-seen-${role}`, true, true);
-    el.addEventListener("close", seen);
-    el.addEventListener("cancel", seen);
-    el.querySelector("form")!.addEventListener("submit", seen);
-    el.querySelector("[data-skip]")!.addEventListener("click", () => {
-      seen();
-      el.close();
-    });
   }
   actions.querySelector("[data-help]")!.addEventListener("click", help);
   actions.querySelector("[data-support]")!.addEventListener("click", () => {
@@ -58,5 +44,4 @@ export function mountHelp(
       }
     });
   });
-  if (firstVisit && !readStored(`guide-seen-${role}`, true)) help();
 }

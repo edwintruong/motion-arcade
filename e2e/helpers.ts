@@ -9,12 +9,22 @@ import { BASE } from "./server";
 let browser: Browser | undefined;
 
 export async function launch() {
+  const hardware = process.env.E2E_HARDWARE_GL === "1";
   browser ??= await chromium.launch({
-    args: [
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-      "--ignore-gpu-blocklist",
-    ],
+    headless: !hardware,
+    args: hardware
+      ? [
+          "--use-gl=angle",
+          "--use-angle=gl",
+          "--ignore-gpu-blocklist",
+          "--enable-gpu",
+          "--disable-software-rasterizer",
+        ]
+      : [
+          "--use-angle=swiftshader",
+          "--enable-unsafe-swiftshader",
+          "--ignore-gpu-blocklist",
+        ],
   });
   return browser;
 }
@@ -55,11 +65,13 @@ export async function openHost(query = "") {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(`${BASE}/?role=host${query}`);
-  await page.waitForFunction(() =>
-    /^[A-Z2-9]{4}$/.test(document.querySelector(".code")?.textContent ?? ""),
-  );
-  const code = (await page.textContent(".code"))!;
-  return { page, code, errors, context };
+  const online = query.includes("mode=online") || query.includes("join=");
+  await page.waitForSelector(online ? ".friend-code" : ".code");
+  const pair = (await page.textContent(".code"))!;
+  const code = online
+    ? (await page.textContent(".friend-code"))!.slice(-4)
+    : pair;
+  return { page, code, pair, errors, context };
 }
 
 /** A phone: joins the room and turns on its (simulated) motion sensors. */
@@ -77,6 +89,7 @@ export async function openPhone(
   if (options.name) await page.fill("input[name=guest]", options.name);
   await page.fill("input[name=code]", code);
   await page.click("form button");
+  await chooseCharacter(page);
   await page.waitForSelector("[data-act=enable]:visible");
   if (options.sensors ?? true) {
     await context.grantPermissions([
@@ -200,10 +213,24 @@ export async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
+export async function chooseCharacter(page: Page) {
+  await page.click("[data-character][aria-pressed=true]:enabled");
+}
+
+export async function returnToRoom(page: Page) {
+  await page.waitForSelector(".paused", { state: "hidden" });
+  await page.click("[data-act=pause]");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.click("[data-act=menu]");
+  await page.waitForSelector(".lobby:visible");
+}
+
 export async function readyButtons(page: Page) {
+  if (await page.isVisible(".character-grid")) await chooseCharacter(page);
   if (await page.isVisible("[data-act=buttons]"))
     await page.click("[data-act=buttons]");
-  await page.click("[data-swing=forehand]");
+  if (await page.isVisible("[data-swing=forehand]"))
+    await page.click("[data-swing=forehand]");
   if ((await page.textContent("[data-act=ready]")) === "Sẵn sàng")
     await page.click("[data-act=ready]");
 }

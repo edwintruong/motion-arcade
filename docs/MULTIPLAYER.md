@@ -4,17 +4,17 @@ Phạm vi được thống nhất: một máy tính + hai điện thoại, hoặ
 
 ## Chơi chung một màn hình
 
-1. Trong sảnh, tạo phòng **Một máy tính · hai điện thoại**.
+1. Trong sảnh, bấm **Chơi trên màn hình này** và dùng chế độ mặc định **Một màn hình**.
 2. Cả hai quét cùng một QR hoặc nhập cùng mã phòng. Nhập tên; vị trí còn trống tự được gán và hiển thị trên điện thoại.
-3. Trên điện thoại, chỉnh tên, nhân vật, tay thuận và độ nhạy. Chọn cảm biến, căn chỉnh rồi thử vung; hoặc chọn nút bấm và thử một cú đánh.
+3. Trên điện thoại, chọn nhân vật rồi chọn cách điều khiển. Căn chỉnh và thử vung nếu dùng cảm biến, hoặc thử một cú đánh bằng nút bấm. Tay thuận và độ nhạy nằm trong **Cài đặt**.
 4. Cả hai bấm **Sẵn sàng**, game đếm ngược ba giây.
 5. Mặc định chia màn hình trái–phải: mỗi người nhìn sân từ sau lưng nhân vật của mình. Có thể đổi sang **Toàn sân** và quay lại mà không khởi động lại trận.
 
-Tên/màu trên điện thoại và hai vùng hiển thị giúp nhận biết đúng người. Cấu hình riêng được lưu trên thiết bị; thay đổi cấu hình khi đang chơi hủy sẵn sàng và tạm dừng trận. Phần tùy chỉnh thu gọn khi vào trận, có thể mở lại.
+Tên/màu trên điện thoại và hai vùng hiển thị giúp nhận biết đúng người. Cấu hình riêng được lưu trên thiết bị; Cài đặt hiển thị trong phòng chờ. Trong trận, người chơi có thể mở menu tạm dừng.
 
 ## Chơi trên hai máy tính
 
-Người tạo chọn **Hai máy tính · hai điện thoại**. Máy tính thứ hai chọn phòng trong sảnh hoặc nhập mã phòng. Mỗi máy hiện một mã ghép cá nhân và QR riêng để ghép điện thoại của mình, nhận cùng tên/nhân vật. Phòng chờ hiển thị đối thủ và trạng thái sẵn sàng. Mỗi máy nhìn dọc sân từ phía người chơi của máy đó. Xem thêm [sảnh và vòng đời phòng](LOBBY.md).
+Người tạo chọn **Hai màn hình** trong **Tùy chọn**. Máy tính thứ hai chọn phòng trong sảnh hoặc nhập mã phòng. Mỗi máy hiện một mã ghép cá nhân và QR riêng để ghép điện thoại của mình. Tên và nhân vật đến từ điện thoại đã ghép. Phòng chờ hiển thị đối thủ và trạng thái sẵn sàng. Mỗi máy nhìn dọc sân từ phía người chơi của máy đó. Xem thêm [sảnh và vòng đời phòng](LOBBY.md).
 
 ## Mất kết nối
 

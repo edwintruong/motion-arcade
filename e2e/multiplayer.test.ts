@@ -7,6 +7,7 @@ import {
   openPhone,
   readyButtons,
   newContext,
+  chooseCharacter,
 } from "./helpers";
 afterEach(closePages);
 afterAll(closeBrowser);
@@ -15,12 +16,12 @@ test("shared court defaults to two behind-player views and can switch without re
   const host = await openHost();
   await openPhone(host.code);
   await openPhone(host.code);
-  await host.page.click("[data-mode=local2]");
   await host.page.waitForSelector(".game:visible");
   expect(
     await host.page.locator("canvas").first().getAttribute("data-view"),
   ).toBe("split");
   const score = await host.page.locator(".scoreboard").textContent();
+  await host.page.click("[data-act=pause]");
   await host.page.selectOption('[aria-label="Góc nhìn"]', "side");
   expect(
     await host.page.locator("canvas").first().getAttribute("data-view"),
@@ -36,13 +37,14 @@ test("pairing links assign seats and button readiness starts a shared match", as
   const host = await openHost();
   const one = await openPhone(host.code, { sensors: false });
   const two = await openPhone(host.code, { sensors: false });
-  await host.page.click("[data-mode=local2]");
   expect(await host.page.isVisible(".game")).toBe(false);
   for (const [phone, name] of [
     [one, "An"],
     [two, "Bình"],
   ] as const) {
+    await phone.page.click(".profile-options summary");
     await phone.page.fill('[aria-label="Tên người chơi"]', name);
+    await phone.page.click(".profile-options summary");
     await phone.page.click("[data-act=buttons]");
     await phone.page.click("[data-swing=forehand]");
     await phone.page.click("[data-act=ready]");
@@ -78,7 +80,6 @@ test("reload restores the same shared match and score, then requires readiness a
   const two = await openPhone(host.code, { sensors: false });
   await readyButtons(one.page);
   await readyButtons(two.page);
-  await host.page.click("[data-mode=local2]");
   await host.page.waitForSelector(".game:visible");
   await host.page.waitForSelector(".paused", { state: "hidden" });
   await host.page.waitForSelector(".hit-cue.ready");
@@ -99,15 +100,12 @@ test("reload restores the same shared match and score, then requires readiness a
 });
 
 test("two computers stop together when one phone reloads and resume with matching scores", async () => {
-  const a = await openHost(),
-    b = await openHost();
-  const pa = await openPhone(a.code, { sensors: false }),
-    pb = await openPhone(b.code, { sensors: false });
+  const a = await openHost("&mode=online"),
+    b = await openHost(`&join=${a.code}`);
+  const pa = await openPhone(a.pair, { sensors: false }),
+    pb = await openPhone(b.pair, { sensors: false });
   await readyButtons(pa.page);
   await readyButtons(pb.page);
-  await a.page.click("[data-mode=online-create]");
-  await b.page.fill(".match-code", a.code);
-  await b.page.click("[data-mode=online-join]");
   for (const h of [a, b]) {
     await h.page.waitForSelector(".game:visible");
     await h.page.waitForSelector(".paused", { state: "hidden" });
@@ -118,6 +116,7 @@ test("two computers stop together when one phone reloads and resume with matchin
   await a.page.waitForTimeout(500);
   expect(await a.page.textContent(".scoreboard")).toBe(score);
   await pb.page.goto(`${BASE}/?role=controller`);
+  await chooseCharacter(pb.page);
   await pb.page.waitForSelector("[data-act=buttons]:visible");
   await readyButtons(pa.page);
   await readyButtons(pb.page);

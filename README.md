@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-Mở http://localhost:3000, nhập tên rồi tạo hoặc chọn phòng trong sảnh. Một màn hình dùng mã phòng chung 4 ký tự; hai màn hình dùng mã ghép điện thoại riêng trên từng máy tính.
+Mở http://localhost:3000 trên máy tính và bấm **Chơi trên màn hình này**. Trên điện thoại, quét QR hoặc nhập mã rồi nhập tên. Một màn hình dùng mã phòng chung 4 ký tự; hai màn hình dùng mã ghép điện thoại riêng trên từng máy tính.
 
 Trang gốc là sảnh và gợi ý vai trò theo thiết bị. Để mở thẳng giao diện máy tính/điện thoại, thêm `?role=host` hoặc `?role=controller` vào địa chỉ. Mở tab `?role=controller` trên máy tính cũng chơi được bằng các nút bấm thay cho cú vung, tiện khi chưa có điện thoại.
 
@@ -60,7 +60,7 @@ Xem [hướng dẫn multiplayer](docs/MULTIPLAYER.md) để ghép hai tay cầm,
    - Vung ngang là thuận tay hoặc trái tay, hất lên là lốp, chém xuống là đập.
 4. Luật pickleball đơn: giao bóng chéo sân, cú giao và cú trả giao phải để nảy rồi mới đánh, không vô-lê khi đứng trong vùng cấm sát lưới, chỉ bên giao bóng mới ghi điểm, đánh tới 11 và hơn 2 điểm.
 
-Đấu online: một người bấm **Tạo trận** và gửi mã phòng của mình; người kia nhập mã đó vào ô **Mã của bạn bè** rồi bấm **Vào trận**. Mỗi người vẫn ghép điện thoại với mã phòng trên máy của chính mình.
+Đấu online: trong **Tùy chọn**, chọn **Hai màn hình** trước khi tạo phòng. Máy tính thứ hai vào bằng mã phòng. Mỗi điện thoại quét QR hoặc nhập mã ghép cá nhân trên máy tính của mình.
 
 ## Lệnh
 

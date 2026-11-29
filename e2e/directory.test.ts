@@ -1,17 +1,26 @@
 import { afterAll, afterEach, expect, test } from "vitest";
 import { BASE } from "./server";
-import { newContext, closePages, closeBrowser } from "./helpers";
+import {
+  newContext,
+  closePages,
+  closeBrowser,
+  returnToRoom,
+  chooseCharacter,
+  openHost,
+  readyButtons,
+  shot,
+} from "./helpers";
 afterEach(closePages);
 afterAll(closeBrowser);
 test("a guest creates a named shared-screen room with one common phone link", async () => {
   const context = await newContext();
   const page = await context.newPage();
   await page.goto(BASE);
-  await page.getByLabel("Tên của bạn").fill("An");
-  await page.getByRole("button", { name: "Vào vườn" }).click();
-  await page.getByRole("button", { name: "Bỏ qua" }).click();
+  await page.getByText("Tùy chọn").click();
   await page.getByLabel("Tên phòng").fill("Vườn cuối tuần");
-  await page.getByRole("button", { name: "Tạo phòng", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Chơi trên màn hình này", exact: true })
+    .click();
   await page.waitForSelector(".code");
   expect(await page.locator(".pairing img").count()).toBe(1);
   const link = await page.locator(".pairing a").getAttribute("href");
@@ -36,14 +45,16 @@ test("two screens pair private controllers, return to the same room and close to
     `${BASE}/?role=host&roomName=Hai+máy&mode=online&visibility=private`,
   );
   await owner.waitForSelector('.pairing a[href*="pair="]');
-  const code = await owner.locator(".code").textContent();
+  const code = (await owner.locator(".friend-code").textContent())!.slice(-4);
   await guest.goto(`${BASE}/?role=host&join=${code}`);
   await guest.waitForSelector('.pairing a[href*="pair="]');
-  await owner.waitForFunction(() =>
-    document.querySelector(".online-status")?.textContent?.includes("Bình"),
+  expect(await owner.locator(".seat-status strong").allTextContents()).toEqual([
+    "Đang chờ người chơi…",
+    "Đang chờ người chơi…",
+  ]);
+  expect(await guest.locator(".code").textContent()).not.toBe(
+    await owner.locator(".code").textContent(),
   );
-  expect(await owner.locator(".online-status").isVisible()).toBe(true);
-  expect(await guest.locator(".code").textContent()).toBe(code);
   const phones = [];
   for (const host of [owner, guest]) {
     const ctx = await newContext(),
@@ -59,7 +70,12 @@ test("two screens pair private controllers, return to the same room and close to
         }),
       ),
     );
+    await ctx.addInitScript(
+      (name) => localStorage.setItem("guest-name", JSON.stringify(name)),
+      host === owner ? "An" : "Bình",
+    );
     await phone.goto((await host.locator(".pairing a").getAttribute("href"))!);
+    await chooseCharacter(phone);
     await phone.click("[data-act=buttons]");
     await phone.click("[data-swing=forehand]");
     await phone.click("[data-act=ready]");
@@ -74,28 +90,24 @@ test("two screens pair private controllers, return to the same room and close to
   await guest.waitForSelector(".game:visible");
   expect(await phones[0]!.locator(".identity").textContent()).toContain("An");
   expect(await phones[1]!.locator(".identity").textContent()).toContain("Bình");
-  await owner.locator(".topbar [data-act=menu]").click();
+  await returnToRoom(owner);
   await owner.waitForSelector(".lobby:visible");
   await guest.waitForSelector(".lobby:visible");
   for (const phone of phones)
     await phone.getByRole("button", { name: "Sẵn sàng", exact: true }).click();
   await owner.waitForSelector(".game:visible");
   await guest.waitForSelector(".game:visible");
-  await owner.locator(".topbar [data-act=menu]").click();
+  await returnToRoom(owner);
   await owner.click("[data-act=leave-room]");
   await guest.waitForSelector(".directory");
   expect(await guest.locator(".notice").textContent()).toContain("đóng phòng");
   await phones[1]!.waitForSelector(".directory");
 });
 
-test("help can be skipped and reopened and support stays optional", async () => {
+test("help opens on request and support stays optional", async () => {
   const context = await newContext(),
     page = await context.newPage();
   await page.goto(BASE);
-  await page.getByLabel("Tên của bạn").fill("Bình");
-  await page.getByText("Vào vườn", { exact: true }).click();
-  await page.getByRole("button", { name: "Bỏ qua" }).click();
-  await page.reload();
   expect(await page.locator("dialog[open]").count()).toBe(0);
   await page.getByRole("button", { name: "Cách chơi", exact: true }).click();
   expect(await page.locator("dialog").textContent()).toContain("iPhone");
@@ -124,4 +136,71 @@ test("a paired phone must leave explicitly before following another room link", 
   expect(await phone.page.locator(".identity").textContent()).toContain(
     second.code,
   );
+});
+
+test("a public room disappears when the host goes away and returns when it reconnects", async () => {
+  const host = await openHost();
+  const other = await openHost();
+  const context = await newContext({
+    isMobile: true,
+    hasTouch: true,
+    viewport: { width: 390, height: 780 },
+  });
+  const phone = await context.newPage();
+  await phone.goto(BASE);
+  const listing = phone.locator(".room-card").filter({ hasText: host.code });
+  await listing.waitFor();
+  const sameName = phone.locator(".room-card").filter({ hasText: other.code });
+  await sameName.waitFor();
+  expect(await listing.locator("h3").textContent()).toEqual(
+    await sameName.locator("h3").textContent(),
+  );
+  expect(await listing.textContent()).toContain("Vừa tạo");
+  expect(await phone.locator(".create-room").count()).toBe(0);
+  expect(
+    (await listing.boundingBox())!.y + (await listing.boundingBox())!.height,
+  ).toBeLessThan(780);
+  await host.page.goto("about:blank");
+  await listing.waitFor({ state: "detached", timeout: 4000 });
+  await host.page.goBack();
+  await listing.waitFor();
+});
+
+test("both screens can see and cancel the countdown before the first serve", async () => {
+  const host = await openHost();
+  const { openPhone } = await import("./helpers");
+  const phone = await openPhone(host.code, { sensors: false });
+  await host.page.click("[data-mode=practice]");
+  await readyButtons(phone.page);
+  await phone.page.locator(".countdown:visible").waitFor();
+  await host.page.locator(".paused:visible").waitFor();
+  await shot(phone.page, "phone-countdown");
+  await shot(host.page, "host-countdown");
+  await phone.page.click("[data-act=ready]");
+  await host.page.waitForSelector(".lobby:visible");
+  await phone.page
+    .getByRole("button", { name: "Sẵn sàng", exact: true })
+    .waitFor();
+});
+
+test("the first desktop screen lists rooms and creates a default court with one click", async () => {
+  const existing = await openHost();
+  const context = await newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await context.newPage();
+  await page.goto(BASE);
+  const listing = page.locator(".room-card").filter({ hasText: existing.code });
+  await listing.waitFor();
+  const box = (await listing.boundingBox())!;
+  expect(box.y + box.height).toBeLessThan(720);
+  await page.getByLabel("Mã để vào").fill("12345678");
+  await page.locator(".join-code button").click();
+  expect(await page.locator(".notice").textContent()).toContain(
+    "Mã này dành cho điện thoại",
+  );
+  await page.getByRole("button", { name: "Chơi trên màn hình này" }).click();
+  await page.waitForSelector(".code");
+  expect(await page.locator(".seat-status strong").allTextContents()).toEqual([
+    "Đang chờ người chơi…",
+    "Đang chờ người chơi…",
+  ]);
 });

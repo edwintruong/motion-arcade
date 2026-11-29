@@ -1,71 +1,78 @@
-import { afterAll, afterEach, expect, test } from "vitest";
+import { afterEach, afterAll, expect, test } from "vitest";
 import {
-  closeBrowser,
   closePages,
+  closeBrowser,
   newContext,
   openHost,
   openPhone,
-  shot,
-  swing,
+  readyButtons,
+  returnToRoom,
 } from "./helpers";
+import { BASE } from "./server";
 
 afterEach(closePages);
 afterAll(closeBrowser);
 
-async function twoComputers() {
-  const a = await openHost();
-  const b = await openHost();
-  const phoneA = await openPhone(a.code, { name: "An" });
-  const phoneB = await openPhone(b.code, { name: "Bình" });
-  return { a, b, phoneA, phoneB };
-}
-
-test("online: one computer opens a match, the other joins with its code, and both see the same score", async () => {
-  const { a, b, phoneA, phoneB } = await twoComputers();
-  await a.page.click("[data-mode=online-create]");
-  await a.page.waitForSelector(`text=Gửi mã phòng ${a.code}`);
-  await b.page.fill(".match-code", a.code.toLowerCase());
-  await b.page.click("[data-mode=online-join]");
-
-  // Each player sees the shared player names, from their own end of the court.
-  await a.page.waitForSelector("text=An giao bóng: vung để giao");
-  await b.page.waitForSelector("text=An giao bóng");
-  await phoneA.page.waitForSelector("text=Vung để giao bóng");
-  await phoneB.page.waitForSelector("text=Chuẩn bị đỡ bóng");
-
-  // A serves; B never swings, so the ball bounces twice on B's side: point to A.
-  for (
-    let i = 0;
-    i < 10 && (await a.page.textContent(".banner"))!.includes("giao bóng");
-    i++
-  )
-    await swing(phoneA.page);
-  await b.page.waitForSelector("text=Bình không đỡ được bóng");
-  await a.page.waitForSelector("text=Bình không đỡ được bóng");
-  expect(await a.page.textContent("[data-points='0']")).toBe("1");
-  expect(await b.page.textContent("[data-points='0']")).toBe("1");
-  await shot(a.page, "11-online-a");
-  await shot(b.page, "11-online-b");
-  expect([...a.errors, ...b.errors]).toEqual([]);
-
-  // A goes back to the menu: B is told and returned to its own menu.
-  await a.page.click("[data-act=menu]");
-  await b.page.waitForSelector("text=Đối thủ đã rời trận");
-  await b.page.waitForSelector(".menu:visible");
+test("an online match shows real phones, disconnects and a shared score", async () => {
+  const owner = await openHost("&mode=online");
+  const guest = await openHost(`&join=${owner.code}`);
+  const opponent = owner.page.locator(".seat-status").last();
+  expect(await opponent.textContent()).toContain("Đang chờ người chơi");
+  await guest.page.goto("about:blank");
+  await opponent.getByText("Mất kết nối").waitFor();
+  await guest.page.goBack();
+  await opponent.getByText("Đang chờ người chơi…").waitFor();
+  const one = await openPhone(owner.pair, { name: "An", sensors: false });
+  const two = await openPhone(guest.pair, { name: "Bình", sensors: false });
+  await opponent.getByText(/Bình/).waitFor();
+  await two.page.goto("about:blank");
+  await opponent.getByText("Mất kết nối").waitFor();
+  await two.page.goBack();
+  await opponent.getByText(/Bình/).waitFor();
+  await readyButtons(one.page);
+  await readyButtons(two.page);
+  for (const value of [3, 2]) {
+    await Promise.all([
+      ...[owner, guest].map(({ page }) =>
+        page.getByRole("heading", { name: `Bắt đầu trong ${value}` }).waitFor(),
+      ),
+      ...[one, two].map(({ page }) =>
+        page
+          .getByText(String(value), { exact: true })
+          .and(page.locator(".countdown"))
+          .waitFor(),
+      ),
+    ]);
+  }
+  await two.page.click("[data-act=ready]");
+  await Promise.all(
+    [owner, guest].map(({ page }) => page.locator(".lobby").waitFor()),
+  );
+  await readyButtons(two.page);
+  await Promise.all(
+    [one, two].map(({ page }) =>
+      page
+        .getByText("1", { exact: true })
+        .and(page.locator(".countdown"))
+        .waitFor(),
+    ),
+  );
+  await owner.page.waitForSelector(".hit-cue.ready");
+  await one.page.click("[data-swing=forehand]");
+  for (const screen of [owner, guest])
+    await screen.page.waitForFunction(
+      () => document.querySelector('[data-points="0"]')?.textContent === "1",
+    );
+  await returnToRoom(owner.page);
+  await guest.page.waitForSelector(".lobby:visible");
+  expect([...owner.errors, ...guest.errors]).toEqual([]);
 });
 
-test("online: a wrong match code is reported", async () => {
-  const b = await openHost();
-  await openPhone(b.code, { name: "Bình" });
-  await b.page.fill(".match-code", b.code === "ZZZZ" ? "YYYY" : "ZZZZ");
-  await b.page.click("[data-mode=online-join]");
-  await b.page.waitForSelector("text=Không tìm thấy trận với mã này");
-});
-
-test("online: a computer that has not opened a match cannot be dragged into one", async () => {
-  const { a, b } = await twoComputers();
-  await b.page.fill(".match-code", a.code);
-  await b.page.click("[data-mode=online-join]");
-  await b.page.waitForSelector("text=Không tìm thấy trận với mã này");
-  expect(await a.page.isVisible(".menu")).toBe(true);
+test("joining an unavailable screen through the directory explains that the room closed", async () => {
+  const context = await newContext();
+  const page = await context.newPage();
+  await page.goto(BASE);
+  await page.getByLabel("Mã để vào").fill("0000");
+  await page.locator(".join-code button").click();
+  await page.locator(".notice").getByText("Phòng đã đóng.").waitFor();
 });

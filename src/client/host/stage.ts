@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { makeCharacter, makePaddle, disposeCharacter } from "./characters";
+import { makeCharacter, disposeCharacter } from "./characters";
 import { DEFAULT_CHARACTERS } from "../../shared/characters";
 export { makePaddle } from "./characters";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -58,12 +58,7 @@ export class Stage {
     new THREE.PerspectiveCamera(50, 1, 0.1, 200),
     new THREE.PerspectiveCamera(50, 1, 0.1, 200),
   ];
-  /** Close-up paddles shown in the lobby, one per phone. */
-  private lobby = new THREE.Group();
-  private lobbyPaddles: THREE.Group[] = [];
-  private mascot?: ReturnType<typeof makeCharacter>;
   private selectedCharacters: string[] = [...DEFAULT_CHARACTERS];
-  private swingKick = [0, 0];
   private court = new THREE.Group();
   private ball!: THREE.Mesh;
   private ballShadow!: THREE.Mesh;
@@ -94,19 +89,6 @@ export class Stage {
     });
     this.scene.add(sun);
 
-    SLOT_COLORS.forEach((color, slot) => {
-      const paddle = makePaddle(color);
-      paddle.scale.setScalar(2.2);
-      paddle.visible = false;
-      const holder = new THREE.Group();
-      holder.add(paddle);
-      this.lobby.add(holder);
-      this.lobbyPaddles[slot] = paddle;
-    });
-    this.previewCharacter(DEFAULT_CHARACTERS[0]);
-    this.scene.add(this.lobby);
-    this.showLobby([]);
-
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = canvas;
       this.renderer.setSize(w, h, false);
@@ -115,34 +97,6 @@ export class Stage {
     };
     new ResizeObserver(resize).observe(canvas);
     resize();
-  }
-
-  /** Lobby view: a big paddle for each connected phone. */
-  showLobby(slots: number[]) {
-    this.renderer.domElement.dataset.view = "lobby";
-    this.lobby.visible = true;
-    this.camera.fov = 50;
-    this.camera.updateProjectionMatrix();
-    this.camera.position.set(0, 0.9, 2.6);
-    this.camera.lookAt(0, 0.1, 0);
-    this.lobbyPaddles.forEach((paddle, slot) => {
-      paddle.visible = slots.includes(slot);
-      const spread = slots.length > 1 ? (slot === 0 ? -0.75 : 0.75) : 0;
-      paddle.parent!.position.set(spread, -0.25, 0);
-    });
-  }
-
-  previewCharacter(id: string) {
-    if (this.mascot) {
-      this.lobby.remove(this.mascot.root);
-      disposeCharacter(this.mascot);
-    }
-    this.mascot = makeCharacter(id);
-    this.mascot.root.rotation.y = Math.PI - 0.2;
-    this.mascot.root.position.set(-0.85, -1.02, -0.3);
-    this.mascot.root.scale.setScalar(0.66);
-    this.mascot.paddle.rotation.x = -Math.PI / 3;
-    this.lobby.add(this.mascot.root);
   }
 
   setCharacter(side: number, id: string) {
@@ -158,19 +112,6 @@ export class Stage {
     disposeCharacter(previous);
     this.characters[side] = next;
     this.court.add(next.root);
-  }
-
-  hideLobby() {
-    this.lobby.visible = false;
-  }
-
-  setLobbyPaddle(slot: number, q: Quat) {
-    setFromPhone(this.lobbyPaddles[slot], q);
-  }
-
-  /** A little punch forward so a swing reads on screen. */
-  kickLobbyPaddle(slot: number, power: number) {
-    this.swingKick[slot] = 0.3 + power * 0.7;
   }
 
   // ---- the court ----------------------------------------------------------
@@ -293,7 +234,6 @@ export class Stage {
   showCourt(view: CourtView) {
     this.view = view;
     this.renderer.domElement.dataset.view = view;
-    this.lobby.visible = false;
     this.court.visible = true;
     this.scene.background = new THREE.Color(0xf6f1e7);
     // A long lens from far away keeps both players upright in the side view.
@@ -401,11 +341,7 @@ export class Stage {
     });
   }
 
-  render(dt: number) {
-    this.swingKick.forEach((kick, slot) => {
-      this.swingKick[slot] = Math.max(0, kick - dt * 3);
-      this.lobbyPaddles[slot].parent!.position.z = -kick * 0.8;
-    });
+  render() {
     const w = this.renderer.domElement.clientWidth,
       h = this.renderer.domElement.clientHeight;
     if (this.court.visible && this.view === "split") {
