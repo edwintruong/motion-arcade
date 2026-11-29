@@ -112,8 +112,14 @@ test("help opens on request and support stays optional", async () => {
   await page.getByRole("button", { name: "Cách chơi", exact: true }).click();
   expect(await page.locator("dialog").textContent()).toContain("iPhone");
   await page.getByRole("button", { name: "Đóng", exact: true }).click();
-  await page.getByRole("button", { name: "Ủng hộ nhà phát triển" }).click();
+  await page.getByRole("button", { name: "Góp ý và mời cà phê" }).click();
   expect(await page.locator("dialog").textContent()).toContain("102877795196");
+  expect(await page.locator("dialog").textContent()).toContain(
+    "lời góp ý trong nội dung chuyển khoản",
+  );
+  expect(await page.locator("dialog").textContent()).toContain(
+    "mời nhà phát triển một ly cà phê",
+  );
   expect(await page.locator("dialog").textContent()).toContain(
     "Hoàn toàn tùy chọn",
   );
