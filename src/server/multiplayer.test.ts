@@ -207,11 +207,19 @@ test("two computers share countdown, pause and the same recovery checkpoint", as
     pausedB = await stateWith(b.host, "paused");
   expect(pausedA.game?.needsCheckpoint).toBe(true);
   expect(pausedB.game?.snapshot).toBeUndefined();
+  // A pre-pause periodic packet arrives late, ahead of the actual freeze reply.
   a.host.send({
     type: "checkpoint",
     gameId: ga.game!.id,
-    snapshot: { marker: "live frozen rally" },
+    snapshot: { marker: "stale periodic packet" },
   });
+  const frozenReply = {
+    type: "checkpoint" as const,
+    gameId: ga.game!.id,
+    snapshot: { marker: "live frozen rally" },
+    pauseRevision: pausedA.game!.revision,
+  };
+  a.host.send(frozenReply);
   const frozenA = await stateWith(a.host, "paused"),
     frozenB = await stateWith(b.host, "paused");
   expect(frozenA.game?.snapshot).toEqual({ marker: "live frozen rally" });

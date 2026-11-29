@@ -268,6 +268,7 @@ export function showHost(app: HTMLElement) {
             type: "checkpoint",
             gameId: game.id,
             snapshot: session.snapshot(),
+            pauseRevision: game.revision,
           });
         }
         appliedRevision = game.revision;

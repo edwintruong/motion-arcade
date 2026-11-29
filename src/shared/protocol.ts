@@ -23,7 +23,12 @@ export type ClientMessage =
       status: ControllerStatus;
     }
   | { type: "prepare-game"; kind: "local2" | "online" }
-  | { type: "checkpoint"; gameId: string; snapshot: unknown }
+  | {
+      type: "checkpoint";
+      gameId: string;
+      snapshot: unknown;
+      pauseRevision?: number;
+    }
   | { type: "continue-wait" }
   | { type: "end-game" }
   | { type: "create-room"; token?: string }

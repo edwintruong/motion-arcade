@@ -73,9 +73,16 @@ function parse(raw: string): ClientMessage | null {
         if (
           typeof m.gameId === "string" &&
           m.snapshot &&
-          typeof m.snapshot === "object"
+          typeof m.snapshot === "object" &&
+          (m.pauseRevision === undefined ||
+            (Number.isInteger(m.pauseRevision) && m.pauseRevision >= 0))
         )
-          return { type: "checkpoint", gameId: m.gameId, snapshot: m.snapshot };
+          return {
+            type: "checkpoint",
+            gameId: m.gameId,
+            snapshot: m.snapshot,
+            pauseRevision: m.pauseRevision,
+          };
         break;
       case "create-room":
         return { type: "create-room", token };
@@ -359,7 +366,14 @@ export function attachRooms(http: Server, path = "/ws", heartbeatMs = 15_000) {
           (g.phase !== "playing" && g.phase !== "paused")
         )
           break;
-        if (g.phase === "paused" && !g.freezePending) return;
+        // Only a reply to this exact pause may settle the freeze barrier.
+        // Periodic packets already in flight must never acknowledge it.
+        if (
+          g.phase === "paused" &&
+          (!g.freezePending || msg.pauseRevision !== g.revision)
+        )
+          return;
+        if (g.phase === "playing" && msg.pauseRevision !== undefined) return;
         g.snapshot = msg.snapshot;
         if (g.freezePending) {
           g.freezePending = false;
