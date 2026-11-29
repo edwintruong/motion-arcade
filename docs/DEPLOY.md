@@ -2,7 +2,20 @@
 
 Cả game là **một dịch vụ duy nhất**: cùng một tiến trình phục vụ trang web và WebSocket ghép phòng. Nền tảng nào chạy được Docker, có HTTPS và hỗ trợ WebSocket đều dùng được. HTTPS là bắt buộc, vì cảm biến chuyển động của điện thoại chỉ hoạt động trên HTTPS.
 
-## Cách nhanh nhất: Render
+## Cloudflare Workers
+
+Worker phục vụ bản build Vite. Durable Object xử lý WebSocket tại `/ws` và giữ danh sách phòng, tay cầm và trạng thái trận trong bộ nhớ. Sau khi triển khai, game chạy trên Cloudflare qua URL `workers.dev`.
+
+```bash
+npm ci
+npm run build
+npx wrangler login
+npx wrangler deploy
+```
+
+Để kiểm tra trên môi trường Cloudflare cục bộ, chạy `npx wrangler dev` sau khi build. Mở `/healthz` để kiểm tra Worker, rồi dùng giao diện để tạo phòng và ghép điện thoại. Phiên phòng có thể kết thúc khi Cloudflare khởi động lại Durable Object.
+
+## Triển khai trên Render
 
 Repo đã có sẵn `render.yaml` và `Dockerfile`.
 
