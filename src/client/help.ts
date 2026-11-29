@@ -23,7 +23,7 @@ export function mountHelp(app: HTMLElement, role: "host" | "controller") {
   actions.querySelector("[data-support]")!.addEventListener("click", () => {
     const el = dialog(
       "Một lời cảm ơn từ khu vườn",
-      `<p>Nếu thích trò chơi, bạn có thể ủng hộ nhà phát triển. Hoàn toàn tùy chọn.</p><img class="support-qr" src="/support/developer-qr.png" alt="QR chuyển khoản ủng hộ nhà phát triển: VietinBank, TRUONG CONG DAT"><p class="support-image-status" role="status"></p><dl><dt>Ngân hàng</dt><dd>VietinBank</dd><dt>Chủ tài khoản</dt><dd>TRUONG CONG DAT</dd><dt>Số tài khoản</dt><dd>102877795196</dd></dl><a class="download-qr" href="/support/developer-qr.png" download="ung-ho-pickle-garden.png">Tải ảnh QR</a><button data-copy>Sao chép thông tin</button><p class="copy-status" role="status"></p>`,
+      `<p>Nếu thích trò chơi, bạn có thể ủng hộ nhà phát triển. Hoàn toàn tùy chọn.</p><img class="support-qr" src="/support/developer-qr.jpg" alt="QR chuyển khoản ủng hộ nhà phát triển: VietinBank, TRUONG CONG DAT"><p class="support-image-status" role="status"></p><dl><dt>Ngân hàng</dt><dd>VietinBank</dd><dt>Chủ tài khoản</dt><dd>TRUONG CONG DAT</dd><dt>Số tài khoản</dt><dd>102877795196</dd></dl><a class="download-qr" href="/support/developer-qr.jpg" download="ung-ho-motion-arcade.jpg">Tải ảnh QR</a><button data-copy>Sao chép thông tin</button><p class="copy-status" role="status"></p>`,
     );
     const image = el.querySelector<HTMLImageElement>(".support-qr")!;
     image.onerror = () => {

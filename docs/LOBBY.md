@@ -36,9 +36,8 @@ Mở hướng dẫn bằng **Cách chơi** trong sảnh. Cảm biến cần HTTP
 người dùng. Thử thiết bị thật Android Chrome và iPhone Safari vẫn theo dõi ở #9.
 
 Modal ủng hộ là tùy chọn. Ảnh gốc được phục vụ từ
-`src/client/public/support/developer-qr.png`; không sinh lại hoặc chỉnh sửa mã ngân hàng.
+`src/client/public/support/developer-qr.jpg`; không sinh lại hoặc chỉnh sửa mã ngân hàng.
 Nếu chưa có ảnh, modal báo rõ và chỉ cung cấp thông tin tài khoản để sao chép.
-Ảnh gốc hiện đang chờ đường dẫn file từ người dùng.
 
 Ảnh chụp phòng chờ trên Chromium với ANGLE D3D12 và NVIDIA GeForce RTX 5060 Laptop GPU. [1280×720](waiting-room-1280.png) · [1920×1080](waiting-room-1920.png)
 
