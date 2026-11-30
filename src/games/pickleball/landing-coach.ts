@@ -2,6 +2,7 @@ import type { CharacterDesign } from "../../shared/characters";
 import { mountCoach } from "../../client/coach/mount";
 import {
   coachFor,
+  roomCoachFor,
   pickleballCoach,
   rallyBall,
   rallyTiming,
@@ -329,6 +330,21 @@ function drawRally(
   }
 }
 
+type Choice = Parameters<typeof coachFor>[0];
+const layoutFor = (choice: Choice) =>
+  choice === "online" ? "far" : choice === "local2" ? "together" : "single";
+
+/** The lesson inside a room, for the way of playing that room was made for. */
+export function mountRoomCoach(
+  section: HTMLElement,
+  choice: NonNullable<Choice>,
+  onError: () => void,
+) {
+  const coach = mountLandingCoach(section, onError);
+  coach.show(roomCoachFor(choice), layoutFor(choice));
+  return coach.dispose;
+}
+
 export function mountLandingCoach(section: HTMLElement, onError: () => void) {
   const coach = mountCoach(
     section,
@@ -387,14 +403,8 @@ export function mountLandingCoach(section: HTMLElement, onError: () => void) {
   );
   return {
     dispose: coach.dispose,
-    play: (choice?: Parameters<typeof coachFor>[0]) =>
-      coach.setScript(
-        coachFor(choice),
-        choice === "online"
-          ? "far"
-          : choice === "local2"
-            ? "together"
-            : "single",
-      ),
+    play: (choice?: Choice) =>
+      coach.setScript(coachFor(choice), layoutFor(choice)),
+    show: coach.setScript,
   };
 }

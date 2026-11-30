@@ -14,19 +14,32 @@ export function mountCoach<C, P, E>(
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  // The whole script stays readable beside the picture; the scene playing is marked.
   let dots: HTMLButtonElement[] = [];
-  const steps = document.createElement("div");
+  const steps = document.createElement("ol");
   steps.className = "coach-steps";
   function makeDots() {
-    dots = script.map((_, index) => {
+    dots = script.map((scene, index) => {
       const dot = document.createElement("button");
       dot.type = "button";
       dot.className = "coach-dot";
-      dot.setAttribute("aria-label", `Bước ${index + 1}`);
+      dot.setAttribute("aria-label", `Bước ${index + 1}: ${scene.caption}`);
+      const number = document.createElement("span");
+      number.className = "coach-number";
+      number.textContent = String(index + 1);
+      const text = document.createElement("span");
+      text.textContent = scene.caption;
+      dot.append(number, text);
       dot.addEventListener("click", () => navigate(index), options);
       return dot;
     });
-    steps.replaceChildren(...dots);
+    steps.replaceChildren(
+      ...dots.map((dot) => {
+        const item = document.createElement("li");
+        item.append(dot);
+        return item;
+      }),
+    );
   }
   makeDots();
   const pause = document.createElement("button");

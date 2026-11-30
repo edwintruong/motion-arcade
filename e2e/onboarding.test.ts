@@ -202,3 +202,44 @@ test("each way to play ticks its own checklist as the room fills", async () => {
   await readyButtons(friendPhone);
   await owner.page.waitForSelector(".game:visible");
 });
+
+test("the landing lesson shows the whole script beside the picture, marking the scene playing", async () => {
+  const page = await (
+    await newContext({ viewport: { width: 1280, height: 720 } })
+  ).newPage();
+  await page.goto(BASE);
+  const coach = page.getByRole("region", {
+    name: "Hướng dẫn chơi bằng hình ảnh",
+  });
+  await coach.locator("canvas").waitFor();
+  const lines = coach.locator(".coach-dot");
+  expect(await lines.allInnerTexts()).toEqual([
+    "1\nMở trang trên máy tính.",
+    "2\nQuét QR bằng điện thoại.",
+    "3\nCầm điện thoại như cầm vợt.",
+    "4\nVung tay để đánh.",
+  ]);
+  for (const line of await lines.all())
+    expect(await line.isVisible()).toBe(true);
+  const picture = (await coach.locator("canvas").boundingBox())!;
+  const script = (await lines.first().boundingBox())!;
+  expect(script.x).toBeGreaterThanOrEqual(picture.x + picture.width - 1);
+  await coach.getByRole("button", { name: "Bước 3:" }).click();
+  expect(await lines.nth(2).getAttribute("aria-current")).toBe("step");
+});
+
+test("inside a room the lesson takes over from the QR once a phone is in", async () => {
+  const host = await openHost("&play=ai");
+  const coach = host.page.locator(".room-coach");
+  expect(await coach.isVisible()).toBe(false);
+  await openPhone(host.code, { sensors: false });
+  await coach.locator("canvas").waitFor();
+  expect(await coach.locator(".coach-dot").allInnerTexts()).toEqual([
+    "1\nQuét QR bằng điện thoại.",
+    "2\nCầm điện thoại như cầm vợt.",
+    "3\nVung tay để đánh với máy.",
+  ]);
+  expect(await host.page.locator(".pairing img").isVisible()).toBe(true);
+  const box = (await coach.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(720);
+});

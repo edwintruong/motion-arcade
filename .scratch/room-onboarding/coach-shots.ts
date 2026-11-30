@@ -11,8 +11,9 @@ for (const choice of ["online", "ai", "local2"]) {
   await p.waitForTimeout(300);
   if ((await coach.locator(".coach-pause").textContent()) === "Tạm dừng") await coach.locator(".coach-pause").click();
   const steps = await coach.locator(".coach-dot").count();
+  await coach.screenshot({ path: `${OUT}/coach-${choice}-list.png` });
   for (let i = 1; i <= steps; i++) {
-    await coach.getByRole("button", { name: `Bước ${i}`, exact: true }).click();
+    await coach.getByRole("button", { name: `Bước ${i}:` }).click();
     await p.waitForTimeout(400);
     await coach.screenshot({ path: `${OUT}/coach-${choice}-${i}.png` });
   }

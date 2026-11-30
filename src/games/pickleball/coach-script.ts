@@ -225,6 +225,13 @@ type Script = typeof pickleballCoach;
 const scene = (id: string) => pickleballCoach.find((s) => s.id === id)!;
 const retell = (id: string, caption: string) => ({ ...scene(id), caption });
 
+/**
+ * The rest of the lesson once a room is open: choosing a card is already done.
+ */
+export function roomCoachFor(choice: "online" | "ai" | "local2"): Script {
+  return coachFor(choice).slice(1);
+}
+
 /** The same lesson told for each way to play; no choice keeps the general one. */
 export function coachFor(choice?: "online" | "ai" | "local2"): Script {
   if (choice === "online")

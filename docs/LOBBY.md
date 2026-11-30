@@ -45,7 +45,11 @@ Tên và tùy chỉnh tay cầm được nhớ trong trình duyệt. Tắt lưu 
 không đảm bảo giữ phiên khi tải lại.
 
 Hướng dẫn trên trang chính vẫn giữ nguyên: đoạn hoạt hình đổi kịch bản theo thẻ đang trỏ
-hoặc đang chọn, và có hộp **Cách chơi**. Với "Chơi với bạn ở xa", cảnh có thêm một bàn,
+hoặc đang chọn, và có hộp **Cách chơi**. Kịch bản hiện đầy đủ thành danh sách bên phải
+hình. Dòng đang chiếu được làm nổi bật, bấm vào dòng nào thì hình nhảy tới cảnh đó.
+
+Trong phòng chờ, khi điện thoại đầu tiên đã vào thì QR thu nhỏ lại. Hướng dẫn của đúng
+chế độ đó (bỏ bước chọn thẻ) chiếm cột trái, trong lúc người chơi học cách cầm và vung. Với "Chơi với bạn ở xa", cảnh có thêm một bàn,
 một màn hình và người bạn ở sau vách ngăn. Với "Ngồi cạnh nhau", hai người đứng cạnh nhau
 trước cùng một màn hình.
 

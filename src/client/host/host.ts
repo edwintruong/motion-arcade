@@ -51,7 +51,10 @@ export function showHost(app: HTMLElement) {
     <div class="overlay lobby">
       <header><div><span class="eyebrow">Motion Arcade</span><h1 class="room-title"></h1></div>
         <div><button class="quiet" data-act="settings" aria-label="Cài đặt">⚙</button> <button class="quiet" data-act="leave-room">Rời phòng</button></div></header>
-      <section class="pairing" aria-label="Ghép tay cầm"></section>
+      <div class="room-left"><section class="pairing" aria-label="Ghép tay cầm"></section>
+        <section class="landing-coach room-coach" aria-label="Hướng dẫn chơi bằng hình ảnh" hidden>
+          <div class="coach-viewport"></div><p class="coach-caption" aria-live="polite"></p><div class="coach-controls"></div>
+        </section></div>
       <section class="room-steps-panel" aria-label="Các bước"><ol class="room-steps" aria-live="polite"></ol>
         <p class="solo-waiting" hidden>Đang chuẩn bị đánh với máy. Vung thử trên điện thoại để bắt đầu. <button class="link" data-act="wait-friend">Thôi, chờ bạn</button></p>
       </section>
@@ -194,6 +197,9 @@ export function showHost(app: HTMLElement) {
     if (state.roomName) $(".room-title").textContent = state.roomName;
     const strangers = app.querySelector<HTMLInputElement>("[data-act=public]");
     if (strangers) strangers.checked = state.visibility === "public";
+    // Once the friend's computer is in, the invite has done its job.
+    const invite = app.querySelector<HTMLElement>(".invite");
+    if (invite) invite.hidden = state.opponentScreen !== "waiting";
     state.players.forEach((p) => {
       phones[p.slot] ??= { rate: 0, count: 0, connected: false };
       phones[p.slot].connected = p.connected;
@@ -351,12 +357,48 @@ export function showHost(app: HTMLElement) {
       .join("");
     if (status.className !== "status bad") say("");
     renderSteps();
+    renderCoach();
     updateModeOptions(
       $(".menu"),
       lobbyState,
       networkOnline && slots.length > 0 && game?.phase === "lobby",
     );
     updatePause();
+  }
+
+  /**
+   * Once a phone is in, the QR shrinks and the lesson for this room takes its
+   * place, while the player learns to hold and swing the phone.
+   */
+  let coachState: "off" | "loading" | "on" | "failed" = "off";
+  function renderCoach() {
+    const phoneIn =
+      settings.mode === "online" || joinCode
+        ? !!lobbyState?.players[0]?.connected
+        : !!lobbyState?.players.some((p) => p.connected);
+    const section = $(".room-coach");
+    $(".lobby").classList.toggle("phone-in", phoneIn);
+    section.hidden = !phoneIn || coachState === "failed";
+    if (!phoneIn || coachState !== "off") return;
+    coachState = "loading";
+    const choice =
+      settings.mode === "online" || joinCode
+        ? "online"
+        : game?.kind === "ai" || game?.kind === "practice"
+          ? "ai"
+          : "local2";
+    import("../../games/pickleball/landing-coach")
+      .then(({ mountRoomCoach }) => {
+        mountRoomCoach(section, choice, () => {
+          coachState = "failed";
+          section.hidden = true;
+        });
+        if (coachState === "loading") coachState = "on";
+      })
+      .catch(() => {
+        coachState = "failed";
+        section.hidden = true;
+      });
   }
 
   /** The checklist: what this room still needs, with the action for the current step. */
