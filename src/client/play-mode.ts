@@ -6,66 +6,72 @@ import {
 } from "../shared/multiplayer";
 
 type ModeSelection = Extract<ClientMessage, { type: "select-mode" }>;
-const modes = [
+/** The ways to play on one screen; the computer's levels are a second choice. */
+const kinds = [
   { kind: "local2", text: "Hai người" },
-  { kind: "ai", level: "easy", text: "Dễ" },
-  { kind: "ai", level: "normal", text: "Vừa" },
-  { kind: "ai", level: "hard", text: "Khó" },
+  { kind: "ai", text: "Đấu với máy" },
   { kind: "practice", text: "Tự tập" },
 ] as const;
+const levels = [
+  { level: "easy", text: "Dễ" },
+  { level: "normal", text: "Vừa" },
+  { level: "hard", text: "Khó" },
+] as const;
 
-export const modeOptions = modes
-  .map(
-    (mode, index) =>
-      `${index === 1 ? "<span data-solo>Đấu với máy</span>" : ""}<button type="button" data-mode="${mode.kind}"${"level" in mode ? ` data-level="${mode.level}"` : ""}>${mode.text}</button>`,
-  )
-  .join("");
+const button = (kind: string, text: string, level?: string) =>
+  `<button type="button" data-mode="${kind}"${level ? ` data-level="${level}"` : ""}>${text}</button>`;
+
+export const modeOptions = `<div class="mode-group" role="group" aria-label="Kiểu chơi"><span class="mode-label">Kiểu chơi</span>${kinds
+  .map((k) => button(k.kind, k.text))
+  .join(
+    "",
+  )}</div><div class="mode-group mode-levels" role="group" aria-label="Mức máy"><span class="mode-label">Mức máy</span>${levels
+  .map((l) => button("ai", l.text, l.level))
+  .join("")}</div>`;
 
 export function modeLabel(game?: GameInfo) {
-  if (game?.kind === "online" || !game) return "Hai màn hình";
+  if (game?.kind === "online" || !game) return "Chơi với bạn ở xa";
   if (game.kind === "ai") {
-    const level = modes.find(
-      (mode) => "level" in mode && mode.level === game.level,
-    );
+    const level = levels.find((l) => l.level === game.level);
     return `Đấu với máy (${level?.text ?? "Vừa"})`;
   }
   return game.kind === "practice" ? "Tự tập" : "Hai người";
 }
 
 export function selectMode(button: HTMLElement): ModeSelection | undefined {
-  const mode = modes.find(
-    (mode) =>
-      mode.kind === button.dataset.mode &&
-      ("level" in mode ? mode.level : undefined) === button.dataset.level,
-  );
-  if (mode)
-    return {
-      type: "select-mode",
-      kind: mode.kind,
-      level: "level" in mode ? mode.level : undefined,
-    };
+  const kind = kinds.find((k) => k.kind === button.dataset.mode)?.kind;
+  if (!kind) return;
+  const level = levels.find((l) => l.level === button.dataset.level)?.level;
+  return {
+    type: "select-mode",
+    kind,
+    // Choosing "Đấu với máy" itself starts at the middle level.
+    level: kind === "ai" ? (level ?? "normal") : undefined,
+  };
 }
 
+/**
+ * Marks the way of playing in use even while the buttons are locked, so the
+ * screen always says what will be played; levels only show for the computer.
+ */
 export function updateModeOptions(
   area: HTMLElement,
   state: LobbyState | undefined,
   enabled: boolean,
 ) {
-  const allowSolo = state && soloAvailable(state.players);
-  area.querySelector<HTMLElement>("[data-solo]")!.hidden = !allowSolo;
+  const allowSolo = !state || soloAvailable(state.players);
+  const game = state?.game;
+  area.querySelector<HTMLElement>(".mode-levels")!.hidden =
+    game?.kind !== "ai" || !allowSolo;
   for (const button of area.querySelectorAll<HTMLButtonElement>(
     "[data-mode]",
   )) {
-    const mode = selectMode(button);
-    button.hidden = mode?.kind !== "local2" && !allowSolo;
+    const kind = button.dataset.mode;
+    const level = button.dataset.level;
+    button.hidden = kind !== "local2" && !allowSolo;
     button.disabled = !enabled;
-    button.setAttribute(
-      "aria-pressed",
-      String(
-        enabled &&
-          mode?.kind === state?.game?.kind &&
-          mode?.level === state?.game?.level,
-      ),
-    );
+    const chosen =
+      kind === game?.kind && (level === undefined || level === game?.level);
+    button.setAttribute("aria-pressed", String(chosen));
   }
 }

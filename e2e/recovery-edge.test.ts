@@ -58,6 +58,7 @@ test("position two can still control a solo AI match", async () => {
     (await host.page.locator(".pair-card a").getAttribute("href"))! + "&slot=1",
   );
   await chooseCharacter(phone);
+  await host.page.click("[data-mode=ai]:not([data-level])");
   await host.page.click("[data-mode=ai][data-level=easy]");
   await readyButtons(phone);
   await host.page.waitForSelector(".hit-cue.ready");
@@ -95,6 +96,7 @@ test("a stalled sensor stream offers a way to switch to buttons without reloadin
 test("phone pause freezes the host, resumes, and confirms leaving a solo match", async () => {
   const host = await openHost();
   const { page } = await openPhone(host.code, { sensors: false });
+  await host.page.click("[data-mode=ai]:not([data-level])");
   await host.page.click("[data-mode=ai][data-level=easy]");
   await readyButtons(page);
   await page.click("[data-act=pause]");

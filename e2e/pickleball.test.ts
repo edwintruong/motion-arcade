@@ -54,6 +54,7 @@ test("practice: the machine feeds balls and swinging the phone hits them back", 
 test("a match against the computer: serve by swinging, rallies are scored", async () => {
   const host = await openHost();
   const phone = await openPhone(host.code, { ready: false });
+  await host.page.click("[data-mode=ai]:not([data-level])");
   await host.page.click("[data-mode=ai][data-level=easy]");
   await phone.page
     .locator(".current-mode")
@@ -114,9 +115,12 @@ test("Escape pauses play and returning to the waiting room requires confirmation
   await host.page.waitForSelector(".lobby:visible");
 });
 
-test("no game can be started until a phone is connected", async () => {
+test("the way to play can be chosen before any phone, but no game starts until a phone is ready", async () => {
   const host = await openHost();
-  expect(await host.page.isDisabled("[data-mode=practice]")).toBe(true);
+  await host.page.click("[data-mode=practice]");
+  await host.page.waitForSelector("[data-mode=practice][aria-pressed=true]");
+  await host.page.waitForTimeout(500);
+  expect(await host.page.isVisible(".game")).toBe(false);
   await openPhone(host.code);
-  await host.page.waitForSelector("[data-mode=practice]:enabled");
+  await host.page.waitForSelector(".game:visible");
 });

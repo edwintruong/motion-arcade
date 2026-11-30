@@ -2,7 +2,11 @@ import { returnToLobby } from "../guest";
 import { mountHelp } from "../help";
 import { parseRoomSettings } from "../../shared/directory";
 import QRCode from "qrcode";
-import type { LobbyState, GameInfo } from "../../shared/multiplayer";
+import {
+  displayName,
+  type LobbyState,
+  type GameInfo,
+} from "../../shared/multiplayer";
 import { readStored, saveStored } from "../storage";
 import { modeOptions, selectMode, updateModeOptions } from "../play-mode";
 import { roomSteps } from "../room-steps";
@@ -59,8 +63,7 @@ export function showHost(app: HTMLElement) {
         <p class="solo-waiting" hidden>Đang chuẩn bị đánh với máy. Vung thử trên điện thoại để bắt đầu. <button class="link" data-act="wait-friend">Thôi, chờ bạn</button></p>
       </section>
       <section class="seats" aria-live="polite"></section>
-      <nav class="menu" aria-label="Kiểu chơi"><strong>Kiểu chơi</strong>
-        ${modeOptions}</nav>
+      <nav class="menu" aria-label="Chọn kiểu chơi">${modeOptions}</nav>
       <p class="status" role="status"></p>
       <dialog class="guide-dialog settings"><h2>Cài đặt</h2><div class="phones"></div><form method="dialog"><button>Đóng</button></form></dialog>
     </div>
@@ -214,8 +217,11 @@ export function showHost(app: HTMLElement) {
         card.className = "seat-status";
         card.dataset.slot = String(i);
         const label = document.createElement("small");
-        label.textContent =
-          online && i === 1 ? "Đối thủ" : `Người chơi ${i + 1}`;
+        label.textContent = online
+          ? i === 1
+            ? "Đối thủ"
+            : "Bạn"
+          : `Người chơi ${i + 1}`;
         const name = document.createElement("strong");
         const isOpponent = online && i === 1;
         const portrait =
@@ -230,8 +236,10 @@ export function showHost(app: HTMLElement) {
               ? "Mất kết nối"
               : p?.connected
                 ? portrait
-                  ? `${p.profile.name} · ${portrait.name}`
-                  : p.profile.name
+                  ? displayName(p.profile) === portrait.name
+                    ? portrait.name
+                    : `${displayName(p.profile)} · ${portrait.name}`
+                  : displayName(p.profile)
                 : isOpponent
                   ? state.opponentScreen === "connected"
                     ? "Máy bạn đã vào · chờ điện thoại"
@@ -306,9 +314,7 @@ export function showHost(app: HTMLElement) {
         });
         session.setNames(
           profiles.map((p, i) =>
-            !p || /^Người chơi [12]$/.test(p.name)
-              ? `Người chơi ${i + 1}`
-              : p.name,
+            p ? displayName(p) : `Người chơi ${i + 1}`,
           ) as [string, string],
         );
 
@@ -361,7 +367,7 @@ export function showHost(app: HTMLElement) {
     updateModeOptions(
       $(".menu"),
       lobbyState,
-      networkOnline && slots.length > 0 && game?.phase === "lobby",
+      networkOnline && game?.phase === "lobby",
     );
     updatePause();
   }
@@ -438,7 +444,9 @@ export function showHost(app: HTMLElement) {
       }
     $(".solo-waiting").hidden = !(owner && solo && game?.phase === "lobby");
     const friend = lobbyState?.opponent;
-    const friendName = friend?.connected ? friend.profile.name : "Bạn của bạn";
+    const friendName = friend?.connected
+      ? displayName(friend.profile)
+      : "Bạn của bạn";
     const them = friend?.connected ? friendName : "bạn ấy";
     const banner = $(".friend-banner");
     banner.hidden = !(

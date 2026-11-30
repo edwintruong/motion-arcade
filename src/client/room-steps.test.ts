@@ -155,3 +155,16 @@ test("side by side waits for the second phone on the same code", () => {
   expect(marks(both)).toBe("✓✓●");
   expect(phoneHint(both, 0)).toBe("Chờ Bình sẵn sàng.");
 });
+
+test("a player who typed no name is called by their character", () => {
+  const state = lobby({
+    guest: true,
+    opponentScreen: "connected",
+    players: [player(0, "ready"), player(1, "away")],
+    opponent: {
+      ...player(0, "joined"),
+      profile: { ...defaultProfile(0), character: "kuma" },
+    },
+  });
+  expect(phoneHint(state, 0)).toBe("Chờ Kuma sẵn sàng.");
+});

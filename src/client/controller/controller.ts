@@ -4,6 +4,7 @@ import { CHARACTER_DESIGNS } from "../../shared/characters";
 import {
   GENERIC_NAME,
   canReady,
+  displayName,
   idleController,
   seatName as numberedSeat,
 } from "../../shared/multiplayer";
@@ -71,6 +72,7 @@ export function showController(app: HTMLElement) {
       <button data-act="hand" class="quiet"></button></details>
       <p class="readiness" aria-live="polite"></p>
       <p class="current-mode"></p>
+      <div class="solo-choice" role="group" aria-label="Chơi một mình"><button type="button" data-solo="ai">Đấu với máy</button><button type="button" data-solo="practice">Tự tập</button></div>
       <button data-act="ready" disabled>Sẵn sàng</button>
     <section data-screen="enable" hidden>
       <details class="holding-guide"><summary>Cách cầm và căn chỉnh điện thoại</summary>
@@ -241,6 +243,17 @@ export function showController(app: HTMLElement) {
       );
     }
     $(".current-mode").textContent = `Kiểu chơi · ${modeLabel(game)}`;
+    // Playing alone: the phone can pick computer or practice before swinging to start.
+    const solo = game?.kind === "ai" || game?.kind === "practice";
+    $(".solo-choice").hidden = !(
+      setup &&
+      solo &&
+      !control.ready &&
+      game?.phase === "lobby" &&
+      lobbyState?.modeSelector === seat?.slot
+    );
+    for (const btn of app.querySelectorAll<HTMLElement>("[data-solo]"))
+      btn.setAttribute("aria-pressed", String(btn.dataset.solo === game?.kind));
     $("[data-act=recalibrate]").hidden = control.input !== "sensors";
     const ready = $<HTMLButtonElement>("[data-act=ready]");
     ready.hidden = !((setup && step === 3) || countdown);
@@ -255,7 +268,11 @@ export function showController(app: HTMLElement) {
         : step === 1
           ? "Bấm Bắt đầu rồi cho phép dùng cảm biến chuyển động."
           : step === 3
-            ? "Bấm Sẵn sàng khi muốn chơi."
+            ? cancelled
+              ? "Bấm Sẵn sàng khi muốn chơi."
+              : control.input === "buttons"
+                ? "Bấm một nút đánh để sẵn sàng."
+                : "Vung một cái để sẵn sàng."
             : control.input === "buttons"
               ? "Bấm một nút đánh thử để sẵn sàng."
               : "Chĩa điện thoại vào màn hình, vung một cái để sẵn sàng.";
@@ -266,7 +283,11 @@ export function showController(app: HTMLElement) {
     if (countdown) updateCountdown();
     if (pairedToRoom)
       show(
-        available && (playing || (setup && (step === 1 || step === 2)))
+        available &&
+          (playing ||
+            // Until ready, the controls stay on screen: a swing or a tap is how to get ready.
+            (setup &&
+              (step === 1 || step === 2 || (step === 3 && !control.ready))))
           ? paired
           : "",
       );
@@ -356,18 +377,40 @@ export function showController(app: HTMLElement) {
         modeId: game?.modeId,
       });
   }
+  /** The player tapped "hủy": swinging should not make them ready again. */
+  let cancelled = false;
+  /**
+   * A swing is the ready signal: the first test swing, and any swing in the
+   * waiting room after readiness was lost (a new way of playing, a finished
+   * match), unless the player has just cancelled.
+   */
   function tested() {
-    if (!control.tested) {
-      control.tested = true;
-      // The test swing is the ready signal: no separate button to find.
-      control.ready = canReady(control);
-      navigator.vibrate?.(25);
-      publishStatus();
-    }
+    const first = !control.tested;
+    control.tested = true;
+    const readyAgain =
+      !control.ready &&
+      !cancelled &&
+      (first || !game || game.phase === "lobby") &&
+      canReady(control);
+    if (readyAgain) control.ready = true;
+    navigator.vibrate?.(25);
+    if (first || readyAgain) publishStatus();
   }
   $("[data-act=ready]").addEventListener("click", () => {
     control.ready = !control.ready;
+    cancelled = !control.ready;
     publishStatus();
+  });
+  $(".solo-choice").addEventListener("click", (event) => {
+    const kind = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-solo]",
+    )?.dataset.solo;
+    if (kind !== "ai" && kind !== "practice") return;
+    conn?.send({
+      type: "select-mode",
+      kind,
+      level: kind === "ai" ? (game?.level ?? "normal") : undefined,
+    });
   });
   for (const el of [nameInput, sensitivityInput])
     el.addEventListener("change", () => {
@@ -411,8 +454,7 @@ export function showController(app: HTMLElement) {
         control.calibrated = sensors.calibrate(500);
         if (!control.calibrated) return;
       }
-      if (!control.tested) tested();
-      else navigator.vibrate?.(25);
+      tested();
       toHost({ k: "swing", ...swing });
       $(".last").textContent =
         `${KIND_NAMES[swing.kind]} · lực ${Math.round(swing.power * 100)}%`;
@@ -708,7 +750,7 @@ export function showController(app: HTMLElement) {
           nameInput.value = profile.name;
           saveStored("controller-profile", profile, true);
         }
-        $(".match-identity strong").textContent = profile.name;
+        $(".match-identity strong").textContent = displayName(profile);
         if (own) {
           const seatName = numberedSeat((seat?.slot ?? 0) + 1);
           $(".identity").textContent = [
@@ -725,6 +767,7 @@ export function showController(app: HTMLElement) {
           (game?.phase === "paused" || !game || returningToLobby || modeChanged)
         )
           control.ready = false;
+        if (returningToLobby || modeChanged) cancelled = false;
         renderSteps();
         if (msg.state.game?.phase === "playing") {
           $<HTMLDetailsElement>(".profile-options").open = false;

@@ -27,6 +27,7 @@ test("the phone explains how to hold and swing it before play", async () => {
 test("losing the phone pauses the game; it rejoins its room by itself and play resumes", async () => {
   const host = await openHost();
   const phone = await openPhone(host.code, { ready: false });
+  await host.page.click("[data-mode=ai]:not([data-level])");
   await host.page.click("[data-mode=ai][data-level=easy]");
   await phone.page
     .locator(".current-mode")

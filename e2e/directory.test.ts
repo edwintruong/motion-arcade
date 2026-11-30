@@ -266,11 +266,13 @@ test("the code box takes a pasted invite link and turns away a phone's pairing c
 test("playing the computer starts with one phone, and a second phone turns it into shared play", async () => {
   const { openPhone } = await import("./helpers");
   const host = await openHost("&play=ai");
+  // Before any phone the screen already shows what will be played, and it can be changed.
   expect(
     await host.page
       .locator("[data-mode=ai][data-level=normal]")
       .getAttribute("aria-pressed"),
-  ).toBe("false");
+  ).toBe("true");
+  expect(await host.page.isEnabled("[data-mode=practice]")).toBe(true);
   const first = await openPhone(host.code, { sensors: false, name: "An" });
   expect(await first.page.locator(".current-mode").textContent()).toContain(
     "Đấu với máy (Vừa)",

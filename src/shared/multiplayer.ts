@@ -1,4 +1,8 @@
-import { DEFAULT_CHARACTERS, isCharacterId } from "./characters";
+import {
+  DEFAULT_CHARACTERS,
+  characterDesign,
+  isCharacterId,
+} from "./characters";
 
 export interface PlayerProfile {
   name: string;
@@ -20,8 +24,12 @@ export interface LobbyPlayer {
   profile: PlayerProfile;
   status: ControllerStatus;
 }
+/**
+ * Playing alone can be chosen until a second phone is in: before the first
+ * phone arrives too, so the choice is made before anyone swings to start.
+ */
 export function soloAvailable(players: LobbyPlayer[]) {
-  return players.filter((player) => player.connected).length === 1;
+  return players.filter((player) => player.connected).length <= 1;
 }
 export type GamePhase = "lobby" | "countdown" | "playing" | "paused";
 export interface GameInfo {
@@ -64,6 +72,15 @@ export const idleController = (): ControllerStatus => ({
 export const GENERIC_NAME = "Người chơi";
 /** The name a seat goes by until its player types one. */
 export const seatName = (number: number) => `${GENERIC_NAME} ${number}`;
+/**
+ * What to call a player on screen: the name they typed, or their character's
+ * name, which is easier to tell apart than "Người chơi 1" on two screens.
+ */
+export function displayName(profile: PlayerProfile) {
+  return /^Người chơi( \d+)?( \(\d+\))?$/.test(profile.name)
+    ? characterDesign(profile.character).name
+    : profile.name;
+}
 export const defaultProfile = (slot: number): PlayerProfile => ({
   name: seatName(slot + 1),
   character: DEFAULT_CHARACTERS[slot === 1 ? 1 : 0],

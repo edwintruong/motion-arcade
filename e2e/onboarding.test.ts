@@ -8,6 +8,7 @@ import {
   openHost,
   openPhone,
   readyButtons,
+  returnToRoom,
 } from "./helpers";
 
 afterEach(closePages);
@@ -248,4 +249,31 @@ test("inside a room the lesson stays beside the QR until play starts", async () 
   await readyButtons(phone.page);
   await host.page.waitForSelector(".game:visible");
   expect(await coach.isVisible()).toBe(false);
+});
+
+test("practising alone: pick it on the phone before swinging, and a swing readies again after switching", async () => {
+  const host = await openHost("&play=ai");
+  expect(await host.page.isDisabled("[data-mode=practice]")).toBe(false);
+  const phone = await openPhone(host.code, { sensors: false });
+  await phone.page.click("[data-act=buttons]");
+  await phone.page.click("[data-solo=practice]");
+  await phone.page
+    .locator(".current-mode")
+    .getByText("Tự tập", { exact: false })
+    .waitFor();
+  expect(
+    await host.page
+      .locator("[data-mode=practice]")
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  await phone.page.click("[data-swing=forehand]");
+  await host.page.waitForSelector(".game:visible");
+  await returnToRoom(host.page);
+  await host.page.click("[data-mode=ai]:not([data-level])");
+  await phone.page
+    .locator(".current-mode")
+    .getByText("Đấu với máy", { exact: false })
+    .waitFor();
+  await phone.page.click("[data-swing=forehand]");
+  await host.page.waitForSelector(".game:visible");
 });

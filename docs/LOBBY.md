@@ -13,8 +13,11 @@ Trang chính trên máy tính có ba thẻ. Mỗi thẻ ghi rõ cần những th
   để đọc qua điện thoại. Bạn mở link trên máy tính là vào thẳng phòng. Nếu mở link trên
   điện thoại thì trang báo cần mở trên máy tính.
 - **Chơi với máy** (1 máy tính + 1 điện thoại). Phòng mở sẵn kiểu Đấu với máy, mức Vừa.
-  Máy tính đổi được sang Dễ, Khó hoặc Tự tập. Có điện thoại thứ hai vào thì phòng chuyển
-  sang Hai người.
+  Kiểu chơi chọn được ngay khi vào phòng, trước cả khi có điện thoại. Trên máy tính, hàng
+  "Kiểu chơi" có Hai người / Đấu với máy / Tự tập; lựa chọn đang dùng được tô đậm và có dấu ✓.
+  Nhóm "Mức máy" (Dễ / Vừa / Khó) chỉ hiện khi đang chọn Đấu với máy. Điện thoại cũng có
+  hai nút Đấu với máy / Tự tập, chọn được trước khi vung. Có điện thoại thứ hai vào thì
+  phòng chuyển sang Hai người.
 - **Ngồi cạnh nhau** (1 máy tính + 2 điện thoại). Hai điện thoại quét cùng một QR. Server
   chia vị trí theo thứ tự vào. Màn hình chia đôi, mỗi người nhìn dọc sân về phía mình.
 
@@ -32,11 +35,13 @@ Phòng không hiện trong danh sách công khai. Chủ phòng online phải t�
 thì phòng mới hiện. Phòng một màn hình không bao giờ hiện. Trên điện thoại, trang chính chỉ
 có ô nhập mã.
 
-Trên điện thoại: quét QR là vào luôn, không phải gõ tên. Tên mặc định là "Người chơi N",
-đổi được trong ⚙. Nhân vật được giao sẵn (ưu tiên nhân vật đã nhớ nếu còn trống) và có nút
+Trên điện thoại: quét QR là vào luôn, không phải gõ tên. Người không gõ tên được gọi
+bằng tên nhân vật (ví dụ "Chờ Ren sẵn sàng"). Tên đổi được trong ⚙. Ở chế độ online, ô của
+chính mình ghi "Bạn", ô bên kia ghi "Đối thủ". Nhân vật được giao sẵn (ưu tiên nhân vật đã nhớ nếu còn trống) và có nút
 "Đổi". Bấm **Bắt đầu** để bật cảm biến. Nếu không bật được thì tự chuyển sang nút bấm và
 nói lý do. Cú vung thử đầu tiên vừa căn chỉnh (theo hướng cầm ngay trước khi vung) vừa làm
-điện thoại sẵn sàng. Có thể huỷ sẵn sàng, và căn chỉnh lại trong ⚙.
+điện thoại sẵn sàng. Nếu mất sẵn sàng vì đổi kiểu chơi hoặc vì hết trận, chỉ cần vung (hoặc
+bấm một nút đánh) là sẵn sàng lại, trừ khi người chơi vừa tự bấm huỷ. Căn chỉnh lại trong ⚙.
 
 Mã của phòng đã đóng (cả mã ghép 8 ký tự) được nhớ 6 giờ. Trong thời gian đó, ai dùng mã
 sẽ được báo "Phòng đã đóng", không gộp chung với "Không tìm thấy phòng".

@@ -1,4 +1,8 @@
-import type { LobbyPlayer, LobbyState } from "../shared/multiplayer";
+import {
+  displayName,
+  type LobbyPlayer,
+  type LobbyState,
+} from "../shared/multiplayer";
 
 export interface RoomStep {
   /** What the step waits for: the phones scanning, the invite, or the readiness swing. */
@@ -29,7 +33,9 @@ function drafts(state: LobbyState): Draft[] {
     const opponent = state.opponent;
     const friendIn = state.opponentScreen !== "waiting";
     if (state.guest) {
-      const name = opponent?.connected ? opponent.profile.name : "đối thủ";
+      const name = opponent?.connected
+        ? displayName(opponent.profile)
+        : "đối thủ";
       const busy = "Chủ phòng đang đánh với máy · chờ chút";
       return [
         {
@@ -75,7 +81,7 @@ function drafts(state: LobbyState): Draft[] {
         id: "ready",
         text: "Cả hai vung thử → bắt đầu",
         done: ready(own) && ready(opponent),
-        wait: `Chờ ${opponent?.profile.name ?? "bạn"} sẵn sàng.`,
+        wait: `Chờ ${opponent ? displayName(opponent.profile) : "bạn"} sẵn sàng.`,
       },
     ];
   }
@@ -127,5 +133,5 @@ export function phoneHint(state: LobbyState, ownSlot: number): string {
     ...state.players.filter((p) => p.slot !== ownSlot && p.connected),
     ...(state.opponent?.connected ? [state.opponent] : []),
   ].find((p) => !p.status.ready);
-  return other ? `Chờ ${other.profile.name} sẵn sàng.` : "Sắp bắt đầu…";
+  return other ? `Chờ ${displayName(other.profile)} sẵn sàng.` : "Sắp bắt đầu…";
 }
