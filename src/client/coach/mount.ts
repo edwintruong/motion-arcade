@@ -1,4 +1,4 @@
-import { createCoachScene, type CoachVisuals } from "./scene";
+import { createCoachScene, type CoachLayout, type CoachVisuals } from "./scene";
 import { advance, sample, seek, type CoachScript } from "./timeline";
 
 export function mountCoach<C, P, E>(
@@ -135,8 +135,9 @@ export function mountCoach<C, P, E>(
   navigate(0);
 
   /** Shows another script from its first step, keeping the scene. */
-  function setScript(next: CoachScript<C, P, E>) {
+  function setScript(next: CoachScript<C, P, E>, layout: CoachLayout) {
     if (next === script || disposed) return;
+    scene.setLayout(layout);
     script = next;
     selected = -1;
     drawnAt = undefined;

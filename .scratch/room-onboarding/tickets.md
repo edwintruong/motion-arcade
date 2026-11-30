@@ -3,7 +3,7 @@
 Ngày: 2026-11-30. Bản gốc: `main` 4a489ac.
 Nguồn: buổi review lại hành trình tạo và vào phòng. Đã chạy lại kịch bản thử 35 màn (`.scratch/ux-review/walk.ts`).
 
-**Trạng thái:** đã làm xong, trừ phần hình của 2 cảnh ở phần 8 và bước nghiệm thu với người thật
+**Trạng thái:** đã làm xong, còn chờ nghiệm thu với người thật
 
 ## Bối cảnh
 
@@ -149,9 +149,9 @@ Ví dụ với chế độ "Chơi với bạn ở xa" (chủ phòng):
 Bị chặn bởi: 1.
 
 - [x] Trỏ chuột, chạm hoặc focus bàn phím vào một thẻ thì hoạt hình chuyển sang kịch bản của chế độ đó.
-- [ ] Bạn ở xa: hai máy tính ở hai nơi, mỗi bên một điện thoại. *(Mới đổi lời thoại; Bạn ở xa có thêm màn "Mời bạn". Cảnh 3D vẫn chỉ có 1 người, 1 máy tính.)*
+- [x] Bạn ở xa: hai máy tính ở hai nơi, mỗi bên một điện thoại.
 - [x] Với máy: một người, một máy.
-- [ ] Ngồi cạnh nhau: hai người, chung một màn hình. *(Mới đổi lời thoại; Bạn ở xa có thêm màn "Mời bạn". Cảnh 3D vẫn chỉ có 1 người, 1 máy tính.)*
+- [x] Ngồi cạnh nhau: hai người, chung một màn hình.
 - [x] Kịch bản hiện tại giữ làm mặc định khi chưa chọn thẻ.
 - [x] Nút Tạm dừng và các chấm chuyển cảnh vẫn hoạt động. Vẫn tôn trọng `prefers-reduced-motion`.
 - [x] Lỗi tải hoạt hình thì ẩn khung như hiện nay, 3 thẻ vẫn dùng được.

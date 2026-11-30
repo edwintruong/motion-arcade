@@ -388,6 +388,13 @@ export function mountLandingCoach(section: HTMLElement, onError: () => void) {
   return {
     dispose: coach.dispose,
     play: (choice?: Parameters<typeof coachFor>[0]) =>
-      coach.setScript(coachFor(choice)),
+      coach.setScript(
+        coachFor(choice),
+        choice === "online"
+          ? "far"
+          : choice === "local2"
+            ? "together"
+            : "single",
+      ),
   };
 }
