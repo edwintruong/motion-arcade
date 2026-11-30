@@ -109,8 +109,18 @@ test("a first QR visit verifies the room before asking for a name; a returning p
       (await host.page.locator(".pair-card a").getAttribute("href"))!,
     );
     link.searchParams.delete("roomName");
+    await phone.addInitScript(() => {
+      window.WebSocket = class extends WebSocket {
+        override set onopen(listener: WebSocket["onopen"]) {
+          super.onopen =
+            listener &&
+            ((event) => {
+              setTimeout(() => listener.call(this, event), 800);
+            });
+        }
+      };
+    });
     await phone.goto(link.href);
-    await phone.getByRole("heading", { name: "Sân An" }).waitFor();
     const name = phone.getByRole("textbox", { name: "Tên của bạn" });
     expect(await name.evaluate((el) => document.activeElement === el)).toBe(
       true,
@@ -119,6 +129,7 @@ test("a first QR visit verifies the room before asking for a name; a returning p
     expect(await phone.isVisible("[data-act=leave-room]")).toBe(false);
     expect(await phone.locator("dialog[open]").count()).toBe(0);
     await name.fill("Thảo");
+    await phone.getByRole("heading", { name: "Sân An" }).waitFor();
     await phone.getByRole("button", { name: "Vào phòng" }).click();
     await phone.waitForSelector(".character-grid");
     phone.once("dialog", (dialog) => dialog.accept());

@@ -158,7 +158,8 @@ export function showController(app: HTMLElement) {
   let profile = guestProfile();
   const guestInput = $<HTMLInputElement>("input[name=guest]");
   const guestName = readStored("guest-name", true);
-  guestInput.value = typeof guestName === "string" ? guestName : "";
+  const rememberedName = typeof guestName === "string" ? guestName.trim() : "";
+  guestInput.value = rememberedName;
   input.value = linkCode ?? "";
   let useLink = !!linkCode;
   let previewValid = !linkCode;
@@ -624,7 +625,7 @@ export function showController(app: HTMLElement) {
       online = true;
       if (joinError) return;
       if (seat) c.send({ type: "join-room", ...seat });
-      else if (useLink && guestInput.value.trim()) joinRoom(c);
+      else if (useLink && rememberedName) joinRoom(c);
       else if (useLink && linkCode)
         c.send({ type: "lookup-room", code: linkCode });
       else say("");
