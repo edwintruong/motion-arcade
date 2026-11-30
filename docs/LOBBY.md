@@ -48,9 +48,10 @@ Hướng dẫn trên trang chính vẫn giữ nguyên: đoạn hoạt hình đ�
 hoặc đang chọn, và có hộp **Cách chơi**. Kịch bản hiện đầy đủ thành danh sách bên phải
 hình. Dòng đang chiếu được làm nổi bật, bấm vào dòng nào thì hình nhảy tới cảnh đó.
 
-Trong phòng chờ, khi điện thoại đầu tiên đã vào thì QR thu nhỏ lại. Hướng dẫn của đúng
-chế độ đó (bỏ bước chọn thẻ) chiếm cột trái, trong lúc người chơi học cách cầm và vung. Với "Chơi với bạn ở xa", cảnh có thêm một bàn,
-một màn hình và người bạn ở sau vách ngăn. Với "Ngồi cạnh nhau", hai người đứng cạnh nhau
+Trong phòng chờ, hướng dẫn của đúng chế độ đó (bỏ bước chọn thẻ) nằm ở cột trái, dưới QR,
+từ lúc vào phòng cho tới khi trận bắt đầu. Hết trận về phòng chờ thì hướng dẫn hiện lại.
+Khi điện thoại đầu tiên đã vào thì QR thu nhỏ lại. Với "Chơi với bạn ở xa", cảnh có hai góc riêng (mỗi
+góc một thảm, một bàn, một màn hình, một người), nối với nhau bằng chuỗi chấm chạy qua lại. Với "Ngồi cạnh nhau", hai người đứng cạnh nhau
 trước cùng một màn hình.
 
 ## Vòng đời

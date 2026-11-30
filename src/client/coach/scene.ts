@@ -174,26 +174,32 @@ export function createCoachScene<C, P, E>(visuals: CoachVisuals<C, P, E>) {
   character.root.rotation.y = -0.88;
   scene.add(character.root);
 
-  // The second player, and for far-apart play their own desk behind a wall.
+  // The second player. Far apart, they get their own place beside this one:
+  // the same desk and screen on a rug of another colour, linked by moving dots.
   const friend = makePlayer(friendDesign.id);
   scene.add(friend.root);
+  const FAR = 7.2;
   const farPlace = new THREE.Group();
+  const rug = (x: number, color: number) => {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 4.4),
+      new THREE.MeshStandardMaterial({ color, roughness: 1 }),
+    );
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.012, -0.1);
+    mesh.receiveShadow = true;
+    return mesh;
+  };
   const farDesk = makeDesk();
-  farDesk.position.set(5.3, 0, -4.1);
+  farDesk.position.set(1.23 + FAR, 0, -0.82);
   farDesk.rotation.y = -0.25;
-  const wall = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 1.1, 7),
-    new THREE.MeshStandardMaterial({
-      color: 0xf3ead8,
-      roughness: 0.9,
-      transparent: true,
-      opacity: 0.6,
-    }),
-  );
-  wall.position.set(2.95, 0.55, -1.2);
-  wall.rotation.y = -0.25;
-  wall.castShadow = true;
-  farPlace.add(farDesk, wall);
+  const signal = new THREE.MeshBasicMaterial({ color: 0x3f9c6d });
+  const dots = Array.from({ length: 7 }, () => {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), signal);
+    farPlace.add(dot);
+    return dot;
+  });
+  farPlace.add(rug(-0.2, 0xe8d9bd), rug(FAR - 0.2, 0xd3e2cc), farDesk);
   scene.add(farPlace);
   const players = [character, friend];
   let layout: CoachLayout = "single";
@@ -201,13 +207,7 @@ export function createCoachScene<C, P, E>(visuals: CoachVisuals<C, P, E>) {
     layout = next;
     friend.root.visible = next !== "single";
     farPlace.visible = next === "far";
-    if (next === "far") {
-      friend.root.position.set(3.75, 0, -2.75);
-      friend.root.rotation.y = -0.88;
-    } else {
-      friend.root.position.set(-0.35, 0, 0.95);
-      friend.root.rotation.y = -0.7;
-    }
+    friend.root.rotation.y = next === "far" ? -0.88 : -0.7;
   }
   setLayout("single");
 
@@ -249,16 +249,26 @@ export function createCoachScene<C, P, E>(visuals: CoachVisuals<C, P, E>) {
       character.root.position.set(-1.63 + pose.rootX, pose.rootY, 0.62);
       if (layout === "together")
         friend.root.position.set(-0.35 + pose.rootX, pose.rootY, 0.95);
-      else if (layout === "far")
-        friend.root.position.set(3.75 + pose.rootX, pose.rootY, -2.75);
+      else if (layout === "far") {
+        friend.root.position.set(-1.63 + FAR + pose.rootX, pose.rootY, 0.62);
+        // Dots travel between the two screens: the match goes over the network.
+        dots.forEach((dot, index) => {
+          const t = (frame.at * 0.35 + index / dots.length) % 1;
+          dot.position.set(
+            1.9 + (FAR - 1.3) * t,
+            2.85 + Math.sin(Math.PI * t) * 0.9,
+            -0.9,
+          );
+        });
+      }
       for (const material of overlay) material.opacity = pose.paddleOpacity;
       outline.opacity = Math.min(1, pose.paddleOpacity * 1.8);
       visuals.drawComputer(computer, frame, design);
       visuals.drawPhone(phone, frame);
       const sway = Math.sin(frame.progress * Math.PI * 2) * 0.025;
       if (layout === "far") {
-        camera.position.set(-2.2 + sway, 4.4, 11.2);
-        camera.lookAt(2.3, 1.0, -1.9);
+        camera.position.set(FAR / 2 + 0.1 + sway, 3.9, 15.6);
+        camera.lookAt(FAR / 2 + 0.1, 1.75, -0.3);
       } else {
         camera.position.set(-3.42 + sway, 2.75, 6.45);
         camera.lookAt(0.22, 1.23, -0.19);

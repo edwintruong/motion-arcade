@@ -411,19 +411,21 @@ button.link { background: none; color: #4a5742; padding: 4px 0; text-decoration:
 
 /* Waiting room: after the first scan the QR shrinks and the lesson takes the left column. */
 .host .lobby .room-left { grid-column: 1; grid-row: 2 / 4; display: flex; flex-direction: column; gap: 12px; align-self: start; min-width: 0; }
-.host .lobby.phone-in .pair-card { grid-template-columns: auto 1fr; justify-items: start; align-items: center; column-gap: 14px; padding: 10px 14px; }
-.host .lobby.phone-in .pair-card > * { grid-column: 2; }
-.host .lobby.phone-in .pair-card img { grid-column: 1; grid-row: 1 / span 3; width: 112px; }
-.host .lobby.phone-in .pair-card .code { font-size: 1.3rem; padding: 6px 10px; }
-.host .lobby.phone-in .invite > p:first-of-type { display: none; }
-.host .lobby.phone-in .invite { padding: 10px 14px; gap: 6px; }
+/* The QR sits in a side-by-side card so the lesson fits below it; it shrinks once a phone is in. */
+.host .lobby .pair-card { grid-template-columns: auto 1fr; justify-items: start; align-items: center; column-gap: 14px; padding: 10px 14px; }
+.host .lobby .pair-card > * { grid-column: 2; }
+.host .lobby .pair-card img { grid-column: 1; grid-row: 1 / span 3; width: 150px; }
+.host .lobby.phone-in .pair-card img { width: 112px; }
+.host .lobby .pair-card .code { font-size: 1.3rem; padding: 6px 10px; }
+.host .lobby .invite > p:first-of-type { display: none; }
+.host .lobby .invite { padding: 10px 14px; gap: 6px; }
 .room-coach.landing-coach { padding: 0; overflow: hidden; background: var(--panel); border: 1px solid #e5d9c7; border-radius: 18px; }
 .room-coach .coach-viewport { min-height: 180px; }
 .room-coach button.coach-dot { font-size: .88rem; padding: 4px 6px; }
 @media (max-width: 740px) { .host .lobby .room-left { grid-row: 2; } }
-.host .lobby.phone-in .invite { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px; }
-.host .lobby.phone-in .invite[hidden] { display: none; }
-.host .lobby.phone-in .invite h2 { font-size: 1.05rem; }
-.host .lobby.phone-in .invite-actions button { padding: 8px 12px; font-size: .95rem; }
-.host .lobby.phone-in .invite-code b { font-size: 1.1rem; }
+.host .lobby .invite { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px; }
+.host .lobby .invite[hidden] { display: none; }
+.host .lobby .invite h2 { font-size: 1.05rem; }
+.host .lobby .invite-actions button { padding: 8px 12px; font-size: .95rem; }
+.host .lobby .invite-code b { font-size: 1.1rem; }
 .room-coach .coach-viewport { min-height: 160px; }

@@ -228,18 +228,24 @@ test("the landing lesson shows the whole script beside the picture, marking the 
   expect(await lines.nth(2).getAttribute("aria-current")).toBe("step");
 });
 
-test("inside a room the lesson takes over from the QR once a phone is in", async () => {
+test("inside a room the lesson stays beside the QR until play starts", async () => {
   const host = await openHost("&play=ai");
   const coach = host.page.locator(".room-coach");
-  expect(await coach.isVisible()).toBe(false);
-  await openPhone(host.code, { sensors: false });
   await coach.locator("canvas").waitFor();
   expect(await coach.locator(".coach-dot").allInnerTexts()).toEqual([
     "1\nQuét QR bằng điện thoại.",
     "2\nCầm điện thoại như cầm vợt.",
     "3\nVung tay để đánh với máy.",
   ]);
-  expect(await host.page.locator(".pairing img").isVisible()).toBe(true);
+  const qr = host.page.locator(".pairing img");
+  const before = (await qr.boundingBox())!.width;
+  const phone = await openPhone(host.code, { sensors: false });
+  await host.page.locator(".lobby.phone-in").waitFor();
+  expect((await qr.boundingBox())!.width).toBeLessThan(before);
+  expect(await coach.isVisible()).toBe(true);
   const box = (await coach.boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(720);
+  await readyButtons(phone.page);
+  await host.page.waitForSelector(".game:visible");
+  expect(await coach.isVisible()).toBe(false);
 });

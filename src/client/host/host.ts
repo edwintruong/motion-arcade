@@ -367,8 +367,8 @@ export function showHost(app: HTMLElement) {
   }
 
   /**
-   * Once a phone is in, the QR shrinks and the lesson for this room takes its
-   * place, while the player learns to hold and swing the phone.
+   * The lesson for this room stays beside the QR from the moment the room opens
+   * until play starts; once a phone is in, the QR shrinks to give it room.
    */
   let coachState: "off" | "loading" | "on" | "failed" = "off";
   function renderCoach() {
@@ -378,13 +378,15 @@ export function showHost(app: HTMLElement) {
         : !!lobbyState?.players.some((p) => p.connected);
     const section = $(".room-coach");
     $(".lobby").classList.toggle("phone-in", phoneIn);
-    section.hidden = !phoneIn || coachState === "failed";
-    if (!phoneIn || coachState !== "off") return;
+    section.hidden = !lobbyState || coachState === "failed";
+    if (!lobbyState || coachState !== "off") return;
     coachState = "loading";
     const choice =
       settings.mode === "online" || joinCode
         ? "online"
-        : game?.kind === "ai" || game?.kind === "practice"
+        : settings.play === "ai" ||
+            game?.kind === "ai" ||
+            game?.kind === "practice"
           ? "ai"
           : "local2";
     import("../../games/pickleball/landing-coach")
