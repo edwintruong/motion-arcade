@@ -15,7 +15,6 @@ export function parseRoomSettings(value: unknown): RoomSettings | undefined {
   const s = value as Record<string, unknown>;
   if (
     typeof s.name !== "string" ||
-    !s.name.trim() ||
     (s.visibility !== "public" && s.visibility !== "private") ||
     (s.mode !== "local2" && s.mode !== "online")
   )

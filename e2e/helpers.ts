@@ -123,8 +123,7 @@ export async function openPhone(
     await page.waitForSelector("[data-act=calibrate]:visible");
     await page.click("[data-act=calibrate]");
     if (options.ready ?? true) {
-      await swing(page);
-      await page.click("[data-act=ready]");
+      await readySensors(page);
     }
   }
   return { page, context };
@@ -213,8 +212,14 @@ export async function shot(page: Page, name: string) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
+export async function readySensors(page: Page) {
+  await swing(page);
+  await page.getByRole("button", { name: "Sẵn sàng", exact: true }).click();
+}
+
 export async function chooseCharacter(page: Page) {
-  await page.click("[data-character][aria-pressed=true]:enabled");
+  await page.locator(".character-grid").waitFor();
+  await page.locator("[data-character]:enabled").first().click();
 }
 
 export async function returnToRoom(page: Page) {

@@ -45,7 +45,7 @@ for (const online of [false, true]) {
         await phone
           .locator("[data-character=bao]")
           .getAttribute("aria-pressed"),
-      ).toBe(String(index === 0));
+      ).toBe("false");
       await phone.click(
         index === 0 ? "[data-character=bao]" : "[data-character=yuki]",
       );

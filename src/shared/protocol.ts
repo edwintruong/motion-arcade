@@ -35,6 +35,7 @@ export type ClientMessage =
       type: "controller-status";
       profile: PlayerProfile;
       status: ControllerStatus;
+      modeId?: string;
     }
   | { type: "prepare-game"; kind: "local2" | "online" }
   | {
@@ -75,6 +76,7 @@ export type ClientMessage =
 
 export type ErrorReason =
   | "character-taken"
+  | "solo-unavailable"
   | "pairing-required"
   | "already-in-room"
   | "room-not-found"

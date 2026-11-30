@@ -50,7 +50,7 @@ test("two screens pair private controllers, return to the same room and close to
   await guest.waitForSelector('.pairing a[href*="pair="]');
   expect(await owner.locator(".seat-status strong").allTextContents()).toEqual([
     "Đang chờ người chơi…",
-    "Đang chờ người chơi…",
+    "Máy bạn đã vào · chờ điện thoại",
   ]);
   expect(await guest.locator(".code").textContent()).not.toBe(
     await owner.locator(".code").textContent(),
@@ -101,7 +101,7 @@ test("two screens pair private controllers, return to the same room and close to
   await owner.click("[data-act=leave-room]");
   await guest.waitForSelector(".directory");
   expect(await guest.locator(".notice").textContent()).toContain("đóng phòng");
-  await phones[1]!.waitForSelector(".directory");
+  await phones[1]!.waitForSelector(".room-error:visible");
 });
 
 test("help opens on request and support stays optional", async () => {
@@ -135,6 +135,7 @@ test("a paired phone must leave explicitly before following another room link", 
   expect(await phone.page.locator(".identity").textContent()).toContain(
     first.code,
   );
+  phone.page.once("dialog", (dialog) => dialog.accept());
   await phone.page.click("[data-act=leave-room]");
   await phone.page.waitForSelector(".directory");
   await phone.page.goto(`${BASE}/?role=controller&code=${second.code}`);
@@ -156,10 +157,12 @@ test("a public room disappears when the host goes away and returns when it recon
   await phone.goto(BASE);
   const listing = phone.locator(".room-card").filter({ hasText: host.code });
   await listing.waitFor();
-  const sameName = phone.locator(".room-card").filter({ hasText: other.code });
-  await sameName.waitFor();
-  expect(await listing.locator("h3").textContent()).toEqual(
-    await sameName.locator("h3").textContent(),
+  const secondListing = phone
+    .locator(".room-card")
+    .filter({ hasText: other.code });
+  await secondListing.waitFor();
+  expect(await listing.locator("h3").textContent()).not.toEqual(
+    await secondListing.locator("h3").textContent(),
   );
   expect(await listing.textContent()).toContain("Vừa tạo");
   expect(await phone.locator(".create-room").count()).toBe(0);
@@ -196,6 +199,12 @@ test("the first desktop screen lists rooms and creates a default court with one 
   await page.goto(BASE);
   const listing = page.locator(".room-card").filter({ hasText: existing.code });
   await listing.waitFor();
+  expect(await listing.getByRole("button", { name: "Vào phòng" }).count()).toBe(
+    0,
+  );
+  expect(await listing.textContent()).toContain(
+    "Dùng điện thoại để vào phòng này.",
+  );
   const box = (await listing.boundingBox())!;
   expect(box.y + box.height).toBeLessThan(720);
   await page.getByLabel("Mã để vào").fill("12345678");
@@ -209,4 +218,68 @@ test("the first desktop screen lists rooms and creates a default court with one 
     "Đang chờ người chơi…",
     "Đang chờ người chơi…",
   ]);
+});
+
+test("the first phone can switch from waiting to solo, then a second phone restores shared play", async () => {
+  const { openPhone } = await import("./helpers");
+  const host = await openHost();
+  const first = await openPhone(host.code, { sensors: false, name: "An" });
+  await readyButtons(first.page);
+  await host.page
+    .locator(".status")
+    .getByText("Chờ người chơi 2", { exact: false })
+    .waitFor();
+  await first.page
+    .locator(".readiness")
+    .getByText("Chờ người chơi 2", { exact: false })
+    .waitFor();
+  await first.page
+    .getByRole("button", { name: "Chơi với máy", exact: true })
+    .click();
+  await first.page
+    .locator(".current-mode")
+    .getByText("Đấu với máy (Vừa)", { exact: false })
+    .waitFor();
+  await first.page
+    .getByRole("button", { name: "Sẵn sàng", exact: true })
+    .waitFor();
+  expect(
+    await host.page
+      .locator("[data-mode=ai][data-level=normal]")
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+
+  const second = await openPhone(host.code, { sensors: false, name: "Bình" });
+  await first.page
+    .locator(".current-mode")
+    .getByText("Hai người", { exact: false })
+    .waitFor();
+  expect(await second.page.locator(".current-mode").textContent()).toContain(
+    "Hai người",
+  );
+  expect(await host.page.locator("[data-mode=practice]").isVisible()).toBe(
+    false,
+  );
+  expect(await first.page.locator("[data-mode=ai]").first().isVisible()).toBe(
+    false,
+  );
+});
+
+test("a ready phone shows the reconnect countdown and locks setup while its screen is away", async () => {
+  const { openPhone } = await import("./helpers");
+  const host = await openHost();
+  const phone = await openPhone(host.code, { sensors: false });
+  await readyButtons(phone.page);
+  await host.page.goto("about:blank");
+  const offline = phone.page.locator(".host-offline");
+  await offline.waitFor();
+  expect(await offline.textContent()).toMatch(
+    /Máy tính mất kết nối.*Đang giữ chỗ [01]:\d\d/,
+  );
+  expect(await phone.page.locator("[data-act=ready]").isVisible()).toBe(false);
+  await host.page.goBack();
+  await offline.waitFor({ state: "hidden" });
+  await phone.page
+    .getByRole("button", { name: "Sẵn sàng", exact: true })
+    .waitFor();
 });

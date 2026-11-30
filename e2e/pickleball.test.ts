@@ -7,6 +7,7 @@ import {
   openPhone,
   shot,
   swing,
+  readySensors,
 } from "./helpers";
 
 afterEach(closePages);
@@ -32,8 +33,13 @@ async function swingUntil(
 
 test("practice: the machine feeds balls and swinging the phone hits them back", async () => {
   const host = await openHost();
-  const phone = await openPhone(host.code);
+  const phone = await openPhone(host.code, { ready: false });
   await host.page.click("[data-mode=practice]");
+  await phone.page
+    .locator(".current-mode")
+    .getByText("Tự tập", { exact: false })
+    .waitFor();
+  await readySensors(phone.page);
   await host.page.waitForSelector(".game:visible");
   await host.page.waitForSelector(".paused", { state: "hidden" });
   await host.page.waitForTimeout(1800);
@@ -47,10 +53,32 @@ test("practice: the machine feeds balls and swinging the phone hits them back", 
 
 test("a match against the computer: serve by swinging, rallies are scored", async () => {
   const host = await openHost();
-  const phone = await openPhone(host.code);
+  const phone = await openPhone(host.code, { ready: false });
   await host.page.click("[data-mode=ai][data-level=easy]");
+  await phone.page
+    .locator(".current-mode")
+    .getByText("Đấu với máy (Dễ)", { exact: false })
+    .waitFor();
+  await readySensors(phone.page);
   await host.page.waitForSelector("text=Bạn giao bóng: vung để giao");
-  await phone.page.waitForSelector("text=Vung để giao bóng");
+  await host.page.locator(".hit-cue.ready").waitFor();
+  expect(
+    await host.page.locator(".hit-cue").evaluate((el) => {
+      const { color, backgroundColor } = getComputedStyle(el);
+      return [color, backgroundColor];
+    }),
+  ).toEqual(["rgb(255, 255, 255)", "rgb(57, 117, 83)"]);
+  await phone.page.locator(".match-identity").waitFor();
+  expect(await phone.page.locator(".match-identity").textContent()).toContain(
+    "Bên Cam",
+  );
+  expect(await phone.page.locator(".match-identity output").textContent()).toBe(
+    "0 – 0",
+  );
+  await phone.page
+    .locator("[data-screen=play] .say")
+    .getByText(/(Vung|Đánh) để giao bóng/)
+    .waitFor();
   expect(await host.page.textContent(".scoreboard")).toMatch(
     /Bạn\s*0.*Máy \(Dễ\)\s*0/,
   );
@@ -67,8 +95,13 @@ test("a match against the computer: serve by swinging, rallies are scored", asyn
 
 test("Escape pauses play and returning to the waiting room requires confirmation", async () => {
   const host = await openHost();
-  const phone = await openPhone(host.code);
+  const phone = await openPhone(host.code, { ready: false });
   await host.page.click("[data-mode=practice]");
+  await phone.page
+    .locator(".current-mode")
+    .getByText("Tự tập", { exact: false })
+    .waitFor();
+  await readySensors(phone.page);
   await host.page.waitForSelector(".game:visible");
   await host.page.waitForSelector(".paused", { state: "hidden" });
   await host.page.keyboard.press("Escape");

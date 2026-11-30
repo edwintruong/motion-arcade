@@ -4,7 +4,12 @@ import { parseRoomSettings } from "../../shared/directory";
 import QRCode from "qrcode";
 import type { LobbyState, GameInfo } from "../../shared/multiplayer";
 import { readStored, saveStored } from "../storage";
-import type { AiLevel } from "../../games/pickleball/ai";
+import {
+  modeOptions,
+  selectMode,
+  updateModeOptions,
+  waitingMessage,
+} from "../play-mode";
 import {
   parseControllerMsg,
   type ControllerMsg,
@@ -37,10 +42,10 @@ interface Phone {
 export function showHost(app: HTMLElement) {
   const params = new URLSearchParams(location.search);
   const settings = parseRoomSettings({
-    name: params.get("roomName") || "Sân Motion Arcade",
+    name: params.get("roomName") ?? "",
     mode: params.get("mode") || "local2",
     visibility: params.get("visibility") || "public",
-  }) ?? { name: "Sân Motion Arcade", mode: "local2", visibility: "public" };
+  }) ?? { name: "", mode: "local2", visibility: "public" };
   const joinCode = params.get("join");
   let joined = false;
   app.className = "host";
@@ -52,31 +57,28 @@ export function showHost(app: HTMLElement) {
       <section class="pairing" aria-label="Ghép tay cầm"></section>
       <section class="seats" aria-live="polite"></section>
       <nav class="menu" aria-label="Kiểu chơi"><strong>Kiểu chơi</strong>
-        <button data-mode="local2">Hai người</button><span>Đấu với máy</span>
-        <button data-mode="ai" data-level="easy">Dễ</button><button data-mode="ai" data-level="normal">Vừa</button><button data-mode="ai" data-level="hard">Khó</button>
-        <button data-mode="practice">Tự tập</button></nav>
+        ${modeOptions}</nav>
       <p class="status" role="status"></p>
       <dialog class="guide-dialog settings"><h2>Cài đặt</h2><div class="phones"></div><form method="dialog"><button>Đóng</button></form></dialog>
     </div>
     <div class="overlay game" hidden>
       <div class="topbar">
-        <button class="quiet" data-act="pause" aria-label="Tạm dừng">⏸</button>
-        <span class="room">Motion Arcade</span>
+        <button class="quiet" data-act="pause" aria-label="Tạm dừng">Tạm dừng</button>
       </div>
-      <div class="view-labels" hidden><span class="view-label">Người chơi 1</span><span class="view-label">Người chơi 2</span></div><div class="hud"></div>
+      <div class="hud"></div>
       <div class="paused" hidden>
         <h2>Tạm dừng</h2>
         <p></p>
         <button data-act="continue" hidden>Chờ thêm 60 giây</button>
         <div class="pause-actions"><button data-act="resume">Tiếp tục</button>
         <label class="view-choice" hidden>Đổi góc nhìn <select aria-label="Góc nhìn"><option value="split">Chia đôi</option><option value="side">Toàn sân</option></select></label>
-        <button data-act="menu">Về phòng chờ</button></div>
+        <button class="quiet" data-act="menu">Về phòng chờ</button></div>
       </div>
     </div>`;
   const $ = <T extends HTMLElement>(sel: string) => app.querySelector<T>(sel)!;
   mountHelp(app, "host");
   $(".settings").prepend($(".help-actions"));
-  $(".room-title").textContent = joinCode ? "Phòng chờ" : settings!.name;
+  $(".room-title").textContent = settings.name || "Sân Motion Arcade";
   $(".menu").hidden = !!joinCode || settings?.mode === "online";
   const status = $(".status");
   const phonesEl = $(".phones");
@@ -92,6 +94,7 @@ export function showHost(app: HTMLElement) {
   let session: PickleballSession | undefined;
   let mode: PlayMode | undefined;
   let game: GameInfo | undefined;
+  let lobbyState: LobbyState | undefined;
   let gameId: string | undefined;
   let appliedRevision = -1;
   let phaseEndsAt = 0;
@@ -123,7 +126,7 @@ export function showHost(app: HTMLElement) {
     const title = document.createElement("strong");
     title.textContent = pairCode
       ? "Quét để ghép điện thoại của bạn"
-      : "Quét để vào sân";
+      : "Quét để vào phòng";
     const code = document.createElement("b");
     code.className = "code";
     code.textContent = pairCode ?? roomCode;
@@ -148,6 +151,7 @@ export function showHost(app: HTMLElement) {
     }
   }
   function applyLobby(state: LobbyState) {
+    lobbyState = state;
     if (state.roomName) $(".room-title").textContent = state.roomName;
     state.players.forEach((p) => {
       phones[p.slot] ??= { rate: 0, count: 0, connected: false };
@@ -166,18 +170,32 @@ export function showHost(app: HTMLElement) {
         label.textContent =
           online && i === 1 ? "Đối thủ" : `Người chơi ${i + 1}`;
         const name = document.createElement("strong");
-        name.textContent = p?.disconnected
-          ? "Mất kết nối"
-          : !p?.connected
-            ? "Đang chờ người chơi…"
-            : `${p.profile.name} · ${characterDesign(p.profile.character).name}`;
+        const isOpponent = online && i === 1;
+        const portrait =
+          p?.connected && !p.disconnected && p.status.characterChosen
+            ? characterDesign(p.profile.character)
+            : undefined;
+        name.textContent =
+          p?.disconnected ||
+          (isOpponent && state.opponentScreen === "disconnected")
+            ? "Mất kết nối"
+            : p?.connected
+              ? portrait
+                ? `${p.profile.name} · ${portrait.name}`
+                : p.profile.name
+              : isOpponent
+                ? state.opponentScreen === "connected"
+                  ? "Máy bạn đã vào · chờ điện thoại"
+                  : "Chờ máy tính bạn bè…"
+                : "Đang chờ người chơi…";
         card.append(label, name);
         if (p?.connected && !p.disconnected) {
-          const design = characterDesign(p.profile.character);
-          const img = document.createElement("img");
-          img.src = `/portraits/${design.id}.png`;
-          img.alt = design.name;
-          card.prepend(img);
+          if (portrait) {
+            const img = document.createElement("img");
+            img.src = `/portraits/${portrait.id}.png`;
+            img.alt = portrait.name;
+            card.prepend(img);
+          }
           const steps = document.createElement("ol");
           steps.className = "seat-steps";
           const progress = [
@@ -246,15 +264,6 @@ export function showHost(app: HTMLElement) {
           ) as [string, string],
         );
 
-        app
-          .querySelectorAll(".view-label")
-          .forEach(
-            (el, i) =>
-              (el.textContent =
-                !profiles[i] || /^Người chơi [12]$/.test(profiles[i]!.name)
-                  ? `Người chơi ${i + 1}`
-                  : profiles[i]!.name),
-          );
         if (
           game.snapshot &&
           game.revision !== appliedRevision &&
@@ -298,23 +307,12 @@ export function showHost(app: HTMLElement) {
           : "",
       )
       .join("");
-    say(
-      slots.length ? "Điện thoại đã kết nối" : "Đang chờ điện thoại…",
-      slots.length ? "ok" : "",
+    say(waitingMessage(lobbyState), slots.length ? "ok" : "");
+    updateModeOptions(
+      $(".menu"),
+      lobbyState,
+      networkOnline && slots.length > 0 && game?.phase === "lobby",
     );
-    for (const button of app.querySelectorAll<HTMLButtonElement>(
-      ".menu [data-mode]",
-    )) {
-      button.disabled =
-        !networkOnline || !slots.length || game?.phase !== "lobby";
-      button.setAttribute(
-        "aria-pressed",
-        String(
-          button.dataset.mode === game?.kind &&
-            button.dataset.level === game?.level,
-        ),
-      );
-    }
     updatePause();
   }
 
@@ -326,7 +324,6 @@ export function showHost(app: HTMLElement) {
     const normalView = $<HTMLOptionElement>('option[value="split"]');
     normalView.textContent = next.kind === "local2" ? "Chia đôi" : "Sau lưng";
 
-    $(".view-labels").hidden = next.kind !== "local2";
     $<HTMLSelectElement>('[aria-label="Góc nhìn"]').value =
       next.kind === "local2" ? courtView : "split";
     stage ??= new Stage($<HTMLCanvasElement>("canvas"));
@@ -335,11 +332,11 @@ export function showHost(app: HTMLElement) {
     session = new PickleballSession(stage, $(".hud"), next, {
       say: (slot, text) => toPhones({ k: "say", text }, slot),
       buzz: (slot, ms) => toPhones({ k: "buzz", ms }, slot),
+      score: (text) => toPhones({ k: "score", text }),
       finished: toMenu,
     });
     if (next.kind === "local2") {
       stage.showCourt(courtView);
-      $(".view-labels").hidden = courtView !== "split";
     }
     DEFAULT_CHARACTERS.forEach((id, side) => stage!.setCharacter(side, id));
     updatePause();
@@ -408,7 +405,6 @@ export function showHost(app: HTMLElement) {
       courtView = view;
       saveStored("court-view", view);
       stage?.showCourt(view);
-      $(".view-labels").hidden = view !== "split";
     },
   );
   app.addEventListener("click", (e) => {
@@ -432,16 +428,10 @@ export function showHost(app: HTMLElement) {
       $<HTMLDialogElement>(".settings").showModal();
     else if (target.dataset.act === "continue")
       conn.send({ type: "continue-wait" });
-    else if (
-      target.dataset.mode === "ai" ||
-      target.dataset.mode === "practice" ||
-      target.dataset.mode === "local2"
-    )
-      conn.send({
-        type: "select-mode",
-        kind: target.dataset.mode,
-        level: target.dataset.level as AiLevel | undefined,
-      });
+    else {
+      const mode = selectMode(target);
+      if (mode) conn.send(mode);
+    }
   });
   addEventListener("keydown", (e) => {
     if (e.key === "Escape" && game?.phase === "playing")
@@ -553,6 +543,8 @@ export function showHost(app: HTMLElement) {
           );
         }
 
+        if (msg.reason === "solo-unavailable")
+          say("Đấu với máy và Tự tập cần đúng một điện thoại.", "bad");
         if (msg.reason === "match-not-found") returnToLobby("closed");
         if (msg.reason === "match-full") returnToLobby("full");
       } else if (msg.type === "from-controller") {

@@ -72,6 +72,9 @@ export class Sensors {
       !("DeviceOrientationEvent" in window)
     )
       return "unavailable";
+    const listeners = new AbortController();
+    this.listeners = listeners;
+    const { signal } = listeners;
     try {
       // Request both synchronously in the tap's activation, before awaiting either.
       const permissions = [DeviceMotionEvent, DeviceOrientationEvent].map(
@@ -90,8 +93,8 @@ export class Sensors {
       return "denied";
     }
 
-    this.listeners = new AbortController();
-    const options = { signal: this.listeners.signal };
+    if (signal.aborted) return "unavailable";
+    const options = { signal };
     window.addEventListener(
       "deviceorientation",
       (e) => {
@@ -142,6 +145,7 @@ export class Sensors {
 
     // Desktop browsers have the APIs but never fire them.
     await new Promise((r) => setTimeout(r, 1200));
+    if (signal.aborted) return "unavailable";
     const ok = this.healthy();
     if (!ok) this.stop();
     return ok ? "ok" : "unavailable";

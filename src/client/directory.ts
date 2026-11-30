@@ -20,7 +20,7 @@ export function showDirectory(app: HTMLElement) {
         : `<section><form class="create-room">
       <button>Chơi trên màn hình này</button>
       <details><summary>Tùy chọn</summary>
-      <label>Tên phòng<input aria-label="Tên phòng" maxlength="40" placeholder="Sân Motion Arcade"></label>
+      <label>Tên phòng<input aria-label="Tên phòng" maxlength="40" placeholder="Tên tự động"></label>
       <label>Màn hình<select aria-label="Màn hình"><option value="local2">Một màn hình</option><option value="online">Hai màn hình</option></select></label>
       <label>Ai thấy phòng?<select aria-label="Hiển thị phòng"><option value="public">Công khai</option><option value="private">Riêng tư</option></select></label>
       </details></form></section>`
@@ -51,9 +51,7 @@ export function showDirectory(app: HTMLElement) {
     saveStored("host-session", null);
     const q = new URLSearchParams({
       role: "host",
-      roomName:
-        $<HTMLInputElement>('[aria-label="Tên phòng"]').value.trim() ||
-        "Sân Motion Arcade",
+      roomName: $<HTMLInputElement>('[aria-label="Tên phòng"]').value.trim(),
       visibility: $<HTMLSelectElement>('[aria-label="Hiển thị phòng"]').value,
       mode: $<HTMLSelectElement>('[aria-label="Màn hình"]').value,
     });
@@ -90,21 +88,30 @@ export function showDirectory(app: HTMLElement) {
       const title = document.createElement("h3");
       title.textContent = room.name;
       const info = document.createElement("p");
-      info.textContent = `${room.code} · ${age(room.createdAt)} · ${room.occupancy}/2 người · ${room.phase === "playing" ? "Đang chơi" : "Đang chờ"} · ${room.mode === "local2" ? "Một màn hình" : "Hai màn hình"}`;
+      info.textContent = `${room.code} · ${age(room.createdAt)} · ${room.occupancy}/2 ${room.mode === "online" ? "máy" : "người"} · ${room.phase === "playing" ? "Đang chơi" : "Đang chờ"} · ${room.mode === "local2" ? "Một màn hình" : "Hai màn hình"}`;
       const button = document.createElement("button");
       button.textContent = "Vào phòng";
-      button.disabled =
-        !room.joinable ||
-        room.phase === "playing" ||
-        (room.mode === "local2" && !phone) ||
-        (room.mode === "online" && phone);
-      const hint = document.createElement("small");
-      hint.textContent =
-        room.mode === "online"
-          ? "Vào bằng máy tính, rồi ghép điện thoại bằng mã riêng trên máy đó."
-          : "Hai điện thoại nhập cùng mã phòng.";
-      button.onclick = () => join(room.code);
-      card.append(title, info, button, hint);
+      const unavailable =
+        room.mode === "local2" && !phone
+          ? "Dùng điện thoại để vào phòng này."
+          : room.mode === "online" && phone
+            ? "Dùng mã ghép cá nhân trên máy tính của bạn."
+            : room.phase === "playing"
+              ? "Phòng đang chơi."
+              : !room.joinable
+                ? room.occupancy < 2
+                  ? "Đang giữ chỗ cho thiết bị kết nối lại."
+                  : "Phòng đã đủ thiết bị."
+                : "";
+      card.append(title, info);
+      if (unavailable) {
+        const hint = document.createElement("small");
+        hint.textContent = unavailable;
+        card.append(hint);
+      } else {
+        button.onclick = () => join(room.code);
+        card.append(button);
+      }
       list.append(card);
     }
     $(".directory-status").textContent = rooms.length

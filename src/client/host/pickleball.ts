@@ -22,6 +22,7 @@ export type PlayMode =
 export interface PhoneLink {
   say(slot: number | undefined, text: string): void;
   buzz(slot: number | undefined, ms: number): void;
+  score(text: string): void;
   finished?(): void;
 }
 
@@ -307,7 +308,10 @@ export class PickleballSession {
           !(this.mode.kind === "practice" && e.side === 1)
         )
           this.phones.buzz(this.slotOf(e.side), 40);
-        if (this.mode.kind === "practice" && e.side === 0) this.practice.hits++;
+        if (this.mode.kind === "practice" && e.side === 0) {
+          this.practice.hits++;
+          this.drawScore();
+        }
         this.banner("");
         if (this.isHuman(e.side)) {
           this.feedbackFor[e.side] = 0.7;
@@ -377,10 +381,14 @@ export class PickleballSession {
   private drawScore() {
     const board = this.el.querySelector(".scoreboard")!;
     if (this.mode.kind === "practice") {
+      this.phones.score(
+        `${this.practice.hits} trúng · ${this.practice.good} vào sân`,
+      );
       board.innerHTML = `<span>Tập đánh</span><span>Đánh trúng <b>${this.practice.hits}</b></span><span>Vào sân <b>${this.practice.good}</b></span>`;
       return;
     }
     const { points, server } = this.match.state.score;
+    this.phones.score(`${points[0]} – ${points[1]}`);
     const escape = (value: string) =>
       value.replace(
         /[&<>"']/g,

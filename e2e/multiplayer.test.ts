@@ -29,7 +29,7 @@ test("shared court defaults to two behind-player views and can switch without re
   expect(await host.page.locator(".scoreboard").textContent()).toBe(score);
   await host.page.selectOption('[aria-label="Góc nhìn"]', "split");
   await host.page.setViewportSize({ width: 1000, height: 700 });
-  expect(await host.page.locator(".view-label").count()).toBe(2);
+  expect(await host.page.locator(".scoreboard [data-points]").count()).toBe(2);
   expect(host.errors).toEqual([]);
 });
 
@@ -51,8 +51,8 @@ test("pairing links assign seats and button readiness starts a shared match", as
   }
   await host.page.waitForSelector(".game:visible");
   await host.page.waitForSelector(".paused", { state: "hidden" });
-  expect(await host.page.textContent(".view-labels")).toContain("An");
-  expect(await host.page.textContent(".view-labels")).toContain("Bình");
+  expect(await host.page.textContent(".scoreboard")).toContain("An");
+  expect(await host.page.textContent(".scoreboard")).toContain("Bình");
 });
 
 test("one common QR assigns seats in join order and rejects a third phone", async () => {

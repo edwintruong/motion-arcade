@@ -58,8 +58,8 @@ test("position two can still control a solo AI match", async () => {
     (await host.page.locator(".pair-card a").getAttribute("href"))! + "&slot=1",
   );
   await chooseCharacter(phone);
-  await readyButtons(phone);
   await host.page.click("[data-mode=ai][data-level=easy]");
+  await readyButtons(phone);
   await host.page.waitForSelector(".hit-cue.ready");
   await phone.click("[data-swing=forehand]");
   await phone.waitForFunction(

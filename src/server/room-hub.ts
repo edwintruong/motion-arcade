@@ -9,6 +9,7 @@ import {
   idleController,
   parseProfile,
   parseStatus,
+  soloAvailable,
   type LobbyPlayer,
   type PlayerProfile,
   type GamePhase,
@@ -47,6 +48,7 @@ interface Room {
   token?: string;
   expiresAt?: number;
   players: LobbyPlayer[];
+  modeSelectorSlot?: number;
   accepting: boolean;
   game?: Game;
   reservations: ({ token: string; until: number } | undefined)[];
@@ -54,6 +56,7 @@ interface Room {
 
 interface Game {
   id: string;
+  modeId: string;
   rooms: Room[];
   kind: GameInfo["kind"];
   level?: GameInfo["level"];
@@ -158,7 +161,12 @@ function parse(raw: string): ClientMessage | null {
         const profile = parseProfile(m.profile),
           status = parseStatus(m.status);
         if (profile && status)
-          return { type: "controller-status", profile, status };
+          return {
+            type: "controller-status",
+            profile,
+            status,
+            modeId: typeof m.modeId === "string" ? m.modeId : undefined,
+          };
         break;
       }
       case "prepare-game":
@@ -209,11 +217,9 @@ export function createRoomHub() {
         code: r.code,
         createdAt: r.createdAt,
         occupancy:
-          r.players.filter((p) => p.connected).length +
-          (r.opponent?.host.readyState === OPEN &&
-          r.opponent.players[0]!.connected
-            ? 1
-            : 0),
+          r.settings!.mode === "online"
+            ? 1 + Number(r.opponent?.host.readyState === OPEN)
+            : r.players.filter((p) => p.connected).length,
         joinable:
           r.settings!.mode === "online"
             ? !r.opponent
@@ -266,6 +272,29 @@ export function createRoomHub() {
     return room.settings?.mode === "online" || !!room.parent;
   }
 
+  function modeSelector(room: Room) {
+    return room.modeSelectorSlot;
+  }
+
+  function isSolo(
+    game: Game | undefined,
+  ): game is Game & { kind: "ai" | "practice" } {
+    return game?.kind === "ai" || game?.kind === "practice";
+  }
+
+  function setMode(game: Game, kind: Game["kind"], level?: Game["level"]) {
+    if (game.kind === kind && game.level === level) return;
+    game.rooms.forEach((room) =>
+      room.players.forEach((player) => (player.status.ready = false)),
+    );
+    game.snapshot = undefined;
+    game.waitUntil = 0;
+    game.soloSlot = undefined;
+    game.modeId = randomUUID();
+    game.kind = kind;
+    game.level = level;
+  }
+
   function broadcast(room: Room) {
     directory();
     if (!room.token) return;
@@ -279,6 +308,19 @@ export function createRoomHub() {
       state: {
         roomName: (room.parent ?? room).settings?.name,
         players: room.players,
+        hostWaitMs:
+          room.expiresAt === undefined
+            ? undefined
+            : Math.max(0, room.expiresAt - Date.now()),
+        modeSelector:
+          room.settings?.mode === "local2" ? modeSelector(room) : undefined,
+        opponentScreen: personalPairing(room)
+          ? !room.opponent
+            ? "waiting"
+            : room.opponent.host.readyState === OPEN
+              ? "connected"
+              : "disconnected"
+          : undefined,
         opponent: opponent && {
           ...opponent,
           disconnected:
@@ -288,6 +330,7 @@ export function createRoomHub() {
         game: g
           ? {
               id: g.id,
+              modeId: g.modeId,
               kind: g.kind,
               level: g.level,
               manualPause: g.manualPause,
@@ -348,13 +391,8 @@ export function createRoomHub() {
   function refreshGame(room: Room) {
     const g = room.game;
     if (!g) return broadcast(room);
-    if (
-      (g.kind === "ai" || g.kind === "practice") &&
-      g.phase === "lobby" &&
-      !g.snapshot
-    )
-      g.soloSlot =
-        room.players.find((p) => p.connected && p.status.ready)?.slot ?? 0;
+    if (isSolo(g) && g.phase === "lobby" && !g.snapshot)
+      g.soloSlot = modeSelector(room);
 
     if (
       g.phase === "paused" &&
@@ -403,6 +441,7 @@ export function createRoomHub() {
   function newGame(members: Room[], kind: Game["kind"], level?: Game["level"]) {
     const g: Game = {
       id: randomUUID(),
+      modeId: randomUUID(),
       rooms: members,
       kind,
       level,
@@ -449,7 +488,10 @@ export function createRoomHub() {
     for (const ws of [room.host, ...room.controllers])
       if (ws) {
         seats.delete(ws);
-        send(ws, { type: "room-closed", reason: "left" });
+        send(ws, {
+          type: "room-closed",
+          reason: ws === room.host ? "left" : "owner-left",
+        });
       }
     owner.accepting = true;
     broadcast(owner);
@@ -482,6 +524,8 @@ export function createRoomHub() {
     } else {
       room.controllers[slot] = undefined;
       room.players[slot]!.connected = false;
+      if (room.modeSelectorSlot === slot)
+        room.modeSelectorSlot = room.players.find((p) => p.connected)?.slot;
       room.players[slot]!.disconnected = true;
       room.players[slot]!.status.ready = false;
       if (room.reservations[slot])
@@ -565,6 +609,12 @@ export function createRoomHub() {
     const reserved = token
       ? room.reservations.findIndex((r) => r?.token === token)
       : -1;
+    if (
+      isSolo(room.game) &&
+      room.game.phase !== "lobby" &&
+      reserved !== room.game.soloSlot
+    )
+      return send(ws, { type: "error", reason: "room-full" });
     if (reserved >= 0 && !free(reserved))
       return send(ws, { type: "error", reason: "session-in-use" });
     let slot =
@@ -584,6 +634,13 @@ export function createRoomHub() {
     room.players[slot]!.disconnected = false;
     room.controllers[slot] = ws;
     room.players[slot]!.connected = true;
+    room.modeSelectorSlot ??= slot;
+    if (
+      isSolo(room.game) &&
+      room.game.phase === "lobby" &&
+      room.players.every((p) => p.connected)
+    )
+      setMode(room.game, "local2");
     room.players[slot]!.status = idleController();
     room.reservations[slot] = token ? { token, until: Infinity } : undefined;
     seats.set(ws, { room, slot });
@@ -701,10 +758,16 @@ export function createRoomHub() {
           [...rooms.values()].some((r) => r.token === msg.token)
         )
           return send(ws, { type: "error", reason: "already-in-room" });
+        const code = newCode();
+        const design =
+          CHARACTER_DESIGNS[code.charCodeAt(0) % CHARACTER_DESIGNS.length]!;
         const room: Room = {
-          code: newCode(),
+          code,
           createdAt: Date.now(),
-          settings: msg.settings,
+          settings: msg.settings && {
+            ...msg.settings,
+            name: msg.settings.name || `Sân ${design.name} · ${code}`,
+          },
           pairCode:
             msg.settings?.mode === "online"
               ? randomUUID()
@@ -751,25 +814,28 @@ export function createRoomHub() {
           send(ws, { type: "error", reason: "character-taken" });
         } else {
           p.status = msg.status;
+          if (msg.modeId !== undefined && msg.modeId !== seat.room.game?.modeId)
+            p.status.ready = false;
         }
         refreshGame(seat.room);
         return;
       }
       case "select-mode": {
         if (
-          seat?.slot !== "host" ||
+          !seat ||
           seat.room.settings?.mode !== "local2" ||
           seat.room.game?.phase !== "lobby"
         )
           break;
-        const g = seat.room.game;
-        if (g.kind !== msg.kind || g.level !== msg.level) {
-          g.snapshot = undefined;
-          g.waitUntil = 0;
-          g.soloSlot = undefined;
-        }
-        g.kind = msg.kind;
-        g.level = msg.level;
+        if (seat.slot !== "host" && seat.slot !== modeSelector(seat.room))
+          break;
+        if (msg.kind !== "local2" && !soloAvailable(seat.room.players))
+          return send(ws, { type: "error", reason: "solo-unavailable" });
+        setMode(
+          seat.room.game,
+          msg.kind,
+          msg.kind === "ai" ? (msg.level ?? "normal") : undefined,
+        );
         refreshGame(seat.room);
         return;
       }

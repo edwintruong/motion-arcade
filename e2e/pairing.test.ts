@@ -17,9 +17,13 @@ afterAll(closeBrowser);
 
 test("a phone pairs with the room code and the computer shows it connected", async () => {
   const host = await openHost();
-  await host.page.waitForSelector("text=Đang chờ điện thoại");
+  await host.page.waitForSelector("text=Quét QR để kết nối điện thoại");
   const phone = await openPhone(host.code, { sensors: false });
-  await host.page.waitForSelector("text=Điện thoại đã kết nối");
+  await host.page.waitForFunction(() =>
+    document
+      .querySelector(".status")
+      ?.textContent?.includes("đang chọn cách điều khiển"),
+  );
   expect(await phone.page.locator(".identity").textContent()).toContain(
     host.code,
   );
@@ -34,6 +38,7 @@ test("a wrong room code shows an error and lets the player try again", async () 
   await page.fill("input[name=code]", host.code === "ZZZZ" ? "YYYY" : "ZZZZ");
   await page.click("form button");
   await page.waitForSelector("text=Phòng đã đóng");
+  await page.getByRole("button", { name: "Nhập mã khác" }).click();
   await page.fill("input[name=code]", host.code.toLowerCase());
   await page.click("form button");
   await page.waitForSelector(`text=Đã kết nối phòng ${host.code}`);
@@ -67,7 +72,9 @@ test("swinging the phone shows one swing with its power on the computer", async 
     (await host.page.textContent(".phone .swing"))!.match(/(\d+)%/)![1],
   );
   expect(hard).toBeGreaterThan(gentle + 30);
-  expect(await phone.page.textContent(".readiness")).toContain("Đã sẵn sàng");
+  expect(await phone.page.textContent(".readiness")).toContain(
+    "Chờ người chơi 2",
+  );
   await shot(host.page, "04-swing");
 });
 
@@ -112,8 +119,9 @@ test("a first QR visit verifies the room before asking for a name; a returning p
     expect(await phone.isVisible("[data-act=leave-room]")).toBe(false);
     expect(await phone.locator("dialog[open]").count()).toBe(0);
     await name.fill("Thảo");
-    await phone.getByRole("button", { name: "Vào sân" }).click();
+    await phone.getByRole("button", { name: "Vào phòng" }).click();
     await phone.waitForSelector(".character-grid");
+    phone.once("dialog", (dialog) => dialog.accept());
     await phone.click("[data-act=leave-room]");
     await phone.waitForSelector(".directory");
     await phone.goto(link.href);

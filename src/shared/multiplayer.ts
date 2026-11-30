@@ -20,9 +20,13 @@ export interface LobbyPlayer {
   profile: PlayerProfile;
   status: ControllerStatus;
 }
+export function soloAvailable(players: LobbyPlayer[]) {
+  return players.filter((player) => player.connected).length === 1;
+}
 export type GamePhase = "lobby" | "countdown" | "playing" | "paused";
 export interface GameInfo {
   id: string;
+  modeId?: string;
   kind: "local2" | "online" | "ai" | "practice";
   level?: "easy" | "normal" | "hard";
   manualPause?: boolean;
@@ -39,6 +43,9 @@ export interface LobbyState {
   roomName?: string;
   players: LobbyPlayer[];
   opponent?: LobbyPlayer;
+  opponentScreen?: "waiting" | "connected" | "disconnected";
+  hostWaitMs?: number;
+  modeSelector?: number;
   game?: GameInfo;
   accepting: boolean;
 }

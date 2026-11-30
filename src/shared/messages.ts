@@ -16,7 +16,8 @@ export type HostMsg =
   /** Vibrate, where the phone can. */
   | { k: "buzz"; ms: number }
   /** A line of text for the phone's screen. */
-  | { k: "say"; text: string };
+  | { k: "say"; text: string }
+  | { k: "score"; text: string };
 
 const KINDS: readonly string[] = ["forehand", "backhand", "lob", "smash"];
 const num = (v: unknown): v is number =>

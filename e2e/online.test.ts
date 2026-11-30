@@ -15,13 +15,14 @@ afterAll(closeBrowser);
 
 test("an online match shows real phones, disconnects and a shared score", async () => {
   const owner = await openHost("&mode=online");
-  const guest = await openHost(`&join=${owner.code}`);
   const opponent = owner.page.locator(".seat-status").last();
-  expect(await opponent.textContent()).toContain("Đang chờ người chơi");
+  await opponent.getByText("Chờ máy tính bạn bè…").waitFor();
+  const guest = await openHost(`&join=${owner.code}`);
+  await opponent.getByText("Máy bạn đã vào · chờ điện thoại").waitFor();
   await guest.page.goto("about:blank");
   await opponent.getByText("Mất kết nối").waitFor();
   await guest.page.goBack();
-  await opponent.getByText("Đang chờ người chơi…").waitFor();
+  await opponent.getByText("Máy bạn đã vào · chờ điện thoại").waitFor();
   const one = await openPhone(owner.pair, { name: "An", sensors: false });
   const two = await openPhone(guest.pair, { name: "Bình", sensors: false });
   await opponent.getByText(/Bình/).waitFor();

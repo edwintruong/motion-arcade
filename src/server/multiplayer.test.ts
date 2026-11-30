@@ -329,7 +329,7 @@ test("public directory hides private rooms and personal pairing binds the correc
   const created = await owner.next("room-created");
   if (created.type !== "room-created") throw Error();
   expect(await watcher.next("room-directory")).toMatchObject({
-    rooms: [{ name: "Vườn An", occupancy: 0, joinable: true }],
+    rooms: [{ name: "Vườn An", occupancy: 1, joinable: true }],
   });
   const phone = await client();
   phone.send({
@@ -530,7 +530,9 @@ test("a disconnected second computer expires and frees its place for a replaceme
   guest.close();
   await phone.next("host-away");
   vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
-  expect(await phone.next("room-closed")).toMatchObject({ reason: "left" });
+  expect(await phone.next("room-closed")).toMatchObject({
+    reason: "owner-left",
+  });
   const next = await client();
   next.send({ type: "create-room", token: "replacement-host-123456" });
   await next.next("room-created");
@@ -754,4 +756,89 @@ test("a conflicting portrait choice is rejected so the second phone can choose a
   expect(await second.next("error")).toMatchObject({
     reason: "character-taken",
   });
+});
+
+test("the first phone selects solo mode and a second phone restores shared play", async () => {
+  const host = await client();
+  host.send({
+    type: "create-room",
+    token: "mode-owner-token-123",
+    settings: { name: "Sân", visibility: "public", mode: "local2" },
+  });
+  const created = await host.next("room-created");
+  if (created.type !== "room-created") throw Error();
+  const first = await client();
+  first.send({
+    type: "join-room",
+    code: created.code,
+    token: "mode-first-phone-token",
+  });
+  await first.next("room-joined");
+  first.send({ type: "select-mode", kind: "ai", level: "easy" });
+  for (const device of [host, first]) {
+    for (;;) {
+      const state = await stateWith(device, "lobby");
+      if (state.game?.kind === "ai") {
+        expect(state.game.level).toBe("easy");
+        break;
+      }
+    }
+  }
+  const second = await client();
+  second.send({
+    type: "join-room",
+    code: created.code,
+    token: "mode-second-phone-token",
+  });
+  await second.next("room-joined");
+  expect((await stateWith(second, "lobby")).game?.kind).toBe("local2");
+  host.send({ type: "select-mode", kind: "practice" });
+  expect(await host.next("error")).toMatchObject({
+    reason: "solo-unavailable",
+  });
+});
+
+test("a controller cannot arm a new play mode with readiness for the previous mode", async () => {
+  const host = await client();
+  host.send({
+    type: "create-room",
+    token: "mode-version-host-token",
+    settings: { name: "Sân", mode: "local2", visibility: "private" },
+  });
+  const room = await host.next("room-created");
+  if (room.type !== "room-created") throw Error();
+  const phone = await client();
+  phone.send({
+    type: "join-room",
+    code: room.code,
+    token: "mode-version-phone-token",
+  });
+  await phone.next("room-joined");
+  const before = await stateWith(phone, "lobby");
+  host.send({ type: "select-mode", kind: "practice" });
+  const after = await stateWith(phone, "lobby");
+  expect(after.game?.kind).toBe("practice");
+  const profile = defaultProfile(0);
+  const status = {
+    input: "buttons",
+    calibrated: false,
+    tested: true,
+    ready: true,
+  } as const;
+  phone.send({
+    type: "controller-status",
+    profile,
+    status,
+    modeId: before.game?.modeId,
+  });
+  expect((await stateWith(phone, "lobby")).players[0]?.status.ready).toBe(
+    false,
+  );
+  phone.send({
+    type: "controller-status",
+    profile,
+    status,
+    modeId: after.game?.modeId,
+  });
+  expect((await stateWith(phone, "countdown")).game?.kind).toBe("practice");
 });
