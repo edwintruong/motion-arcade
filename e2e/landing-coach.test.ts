@@ -45,10 +45,7 @@ test("touch landing has no coach and does not request its 3D bundle", async () =
   });
   await page.goto(PROD_BASE);
   await page.getByLabel("Mã để vào").waitFor();
-  await page
-    .locator(".directory-status")
-    .getByText(/phòng công khai/)
-    .waitFor();
+  await page.getByText("Quét QR trên màn hình máy tính").waitFor();
   expect(await page.locator("canvas").count()).toBe(0);
   expect(await page.getByRole("button", { name: /^Bước / }).count()).toBe(0);
   expect(modules).toEqual([]);
@@ -59,7 +56,7 @@ test("a narrow desktop keeps the room form ahead of the coach", async () => {
     await newContext({ viewport: { width: 860, height: 720 } })
   ).newPage();
   await page.goto(BASE);
-  const create = page.getByRole("button", { name: "Chơi trên màn hình này" });
+  const create = page.locator("[data-play]").last();
   await create.waitFor();
   const viewport = page.locator(".coach-viewport");
   await viewport.waitFor();
@@ -83,7 +80,7 @@ test("landing actions stay usable when WebGL is unavailable", async () => {
   });
   await page.goto(BASE);
   await page.locator(".landing-coach").waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: "Chơi trên màn hình này" }).click();
+  await page.getByRole("button", { name: /^Ngồi cạnh nhau/ }).click();
   await page.locator(".pair-card").waitFor();
 });
 
@@ -157,18 +154,40 @@ test("an offscreen coach resumes where it stopped and releases its canvas on roo
     const observer = new MutationObserver(() => {
       if (canvas.isConnected || !document.querySelector(".directory")) return;
       observer.disconnect();
-      void (window as Window & { reportCoachCanvasReleased?: () => Promise<void> })
-        .reportCoachCanvasReleased?.();
+      void (
+        window as Window & { reportCoachCanvasReleased?: () => Promise<void> }
+      ).reportCoachCanvasReleased?.();
     });
     observer.observe(document.body, { childList: true, subtree: true });
   });
   try {
     await page
-      .getByRole("button", { name: "Chơi trên màn hình này" })
+      .getByRole("button", { name: /^Ngồi cạnh nhau/ })
       .evaluate((button: HTMLButtonElement) => button.click());
     await expect.poll(() => canvasReleased, { timeout: 10000 }).toBe(true);
   } finally {
     allowNavigation();
   }
   await page.locator(".pair-card").waitFor();
+});
+
+test("looking at a way to play retells the lesson for it", async () => {
+  const page = await (
+    await newContext({ viewport: { width: 1280, height: 720 } })
+  ).newPage();
+  await page.goto(BASE);
+  const coach = page.getByRole("region", {
+    name: "Hướng dẫn chơi bằng hình ảnh",
+  });
+  await coach.locator("canvas").waitFor();
+  const caption = coach.locator('[aria-live="polite"]');
+  await page.getByRole("button", { name: /^Chơi với bạn ở xa/ }).hover();
+  await caption.getByText("Chọn Chơi với bạn ở xa trên máy tính.").waitFor();
+  expect(await coach.getByRole("button", { name: /^Bước / }).count()).toBe(5);
+  await coach.getByRole("button", { name: "Bước 2" }).click();
+  expect(await caption.textContent()).toBe("Gửi link mời cho bạn ở nơi khác.");
+  await page.getByRole("button", { name: /^Ngồi cạnh nhau/ }).focus();
+  await caption.getByText("Chọn Ngồi cạnh nhau trên máy tính.").waitFor();
+  expect(await coach.getByRole("button", { name: /^Bước / }).count()).toBe(4);
+  await coach.getByRole("button", { name: "Tạm dừng" }).waitFor();
 });

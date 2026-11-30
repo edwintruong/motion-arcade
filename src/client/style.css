@@ -339,3 +339,65 @@ button.coach-pause { padding: 6px 13px; min-width: 86px; }
     gap: 14px;
   }
 }
+
+/* Landing: three ways to play, each saying what it needs. */
+.directory-with-coach .directory-actions section.play-choices,
+.play-choices { display: grid; gap: 10px; padding: 0; background: none; border: 0; }
+button.play-choice { display: grid; gap: 4px; text-align: left; padding: 14px 18px; border-radius: 18px; }
+button.play-choice strong { font-size: 1.2rem; }
+button.play-choice span { font-weight: 500; font-size: .95rem; opacity: .92; }
+button.play-choice:not(:first-child) { background: var(--panel); color: var(--text); border: 2px solid #d8c7ae; }
+button.play-choice:not(:first-child):hover,
+button.play-choice:not(:first-child):focus-visible { border-color: #b8603f; }
+.directory .notice.shown { background: #fbe9dc; border: 1px solid #d79a7d; border-radius: 14px; padding: 12px 16px; font-weight: 600; }
+.directory header { margin-bottom: 8px; }
+.directory .directory-grid { margin-top: 12px; }
+
+/* Waiting room: what to do next, how to invite, and the phone's own QR. */
+.host .lobby { grid-template-rows: auto auto 1fr auto auto; }
+.host .lobby .pairing { grid-row: 2 / 4; gap: 12px; justify-content: flex-start; }
+.room-steps-panel { grid-column: 2; grid-row: 2; display: grid; gap: 8px; background: #fffaf2; border: 1px solid #c7bba6; border-radius: 18px; padding: 14px 18px; }
+.room-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.room-steps li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: clamp(20px, 2vw, 34px); color: var(--muted); }
+.room-steps .mark { width: 1.3em; text-align: center; }
+.room-steps .done { color: #376044; }
+.room-steps .current { color: var(--text); font-weight: 700; }
+.room-steps .current .mark { color: #b8603f; }
+.room-steps button { padding: 6px 14px; font-size: 1rem; }
+button.link { background: none; color: #4a5742; padding: 4px 0; text-decoration: underline; font-weight: 600; font-size: 1rem; justify-self: start; }
+.solo-waiting { font-size: 1.05rem; }
+.host .lobby .seats { grid-row: 3; align-content: start; }
+.host .lobby .menu { grid-row: 4; }
+.host .lobby > .status { grid-row: 5; }
+.host .lobby > .status:empty { display: none; }
+.seat-status { min-height: 0; padding: 14px 18px; }
+.seat-status img { height: 76px; width: 72px; }
+.manual-code summary { cursor: pointer; color: #4a5742; font-weight: 600; text-decoration: underline; }
+.manual-code[open] { display: grid; justify-items: center; gap: 6px; }
+.manual-code .code { font-size: 1.4rem; }
+.invite { display: grid; gap: 8px; background: #fffaf2; border: 2px solid #7a9c83; border-radius: 16px; padding: 14px 16px; }
+.invite h2 { font-size: 1.3rem; }
+.invite-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.invite-code b { font-size: 1.4rem; letter-spacing: .15em; color: var(--text); }
+.stranger-toggle { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.copy-status:empty { display: none; }
+.friend-banner { z-index: 2; display: flex; gap: 14px; align-items: center; background: #e3eddf; border: 2px solid #497756; border-radius: 18px; padding: 10px 16px; font-weight: 650; }
+.friend-banner button { padding: 8px 14px; }
+@media (max-width: 740px) {
+  .room-steps-panel { grid-column: 1; grid-row: 3; }
+  .host .lobby .seats { grid-row: 4; }
+  .host .lobby .pairing { grid-row: 2; }
+  .host .lobby .menu { grid-row: 5; }
+  .host .lobby > .status { grid-row: 6; }
+}
+.invite-on-phone { display: grid; gap: 14px; background: #fffaf2; border: 1px solid #dfd1bb; border-radius: 18px; padding: 24px; }
+.controller:not(.in-match) [data-screen=play] [data-act=calibrate] { display: none; }
+.controller .you-are { font-size: 1.1rem; color: var(--text); }
+.controller .you-are b { font-size: 1.3rem; }
+.controller .you-are .link { margin-left: 6px; }
+.controller [data-screen=fallback] .why { color: var(--text); }
+.host .lobby .pairing, .host .lobby .seats, .room-steps-panel { align-self: start; }
+@media (max-height: 640px) { .invite > p:first-of-type { display: none; } .invite { gap: 6px; padding: 10px 14px; } }
+.room-steps li { display: grid; grid-template-columns: 1.3em auto 1fr; align-items: center; column-gap: 10px; }
+.room-steps li button { justify-self: start; }
+.room-steps li button.link { grid-column: 2 / -1; font-size: 1rem; }

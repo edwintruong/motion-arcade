@@ -36,6 +36,12 @@ for (const online of [false, true]) {
       await phone.goto(
         (await screen.page.locator(".pair-card a").getAttribute("href"))!,
       );
+      // The remembered character is given when free; another one otherwise.
+      await phone.locator(".you-are").waitFor();
+      const given = await phone.locator(".you-are b").textContent();
+      if (index === 0) expect(given).toBe("Bảo");
+      else expect(given).not.toBe("Bảo");
+      await phone.click("[data-act=change-character]");
       await phone.waitForSelector(".character-grid:visible");
       expect(await phone.locator(".character-grid img").count()).toBe(6);
       expect(await phone.locator("[data-character=bao]").isDisabled()).toBe(
@@ -45,7 +51,7 @@ for (const online of [false, true]) {
         await phone
           .locator("[data-character=bao]")
           .getAttribute("aria-pressed"),
-      ).toBe("false");
+      ).toBe(String(index === 0));
       await phone.click(
         index === 0 ? "[data-character=bao]" : "[data-character=yuki]",
       );

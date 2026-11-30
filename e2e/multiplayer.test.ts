@@ -47,7 +47,6 @@ test("pairing links assign seats and button readiness starts a shared match", as
     await phone.page.click(".profile-options summary");
     await phone.page.click("[data-act=buttons]");
     await phone.page.click("[data-swing=forehand]");
-    await phone.page.click("[data-act=ready]");
   }
   await host.page.waitForSelector(".game:visible");
   await host.page.waitForSelector(".paused", { state: "hidden" });

@@ -69,11 +69,11 @@ test("an online match shows real phones, disconnects and a shared score", async 
   expect([...owner.errors, ...guest.errors]).toEqual([]);
 });
 
-test("joining an unavailable screen through the directory explains that the room closed", async () => {
+test("joining a code nobody has used explains that no room was found", async () => {
   const context = await newContext();
   const page = await context.newPage();
   await page.goto(BASE);
   await page.getByLabel("Mã để vào").fill("0000");
   await page.locator(".join-code button").click();
-  await page.locator(".notice").getByText("Phòng đã đóng.").waitFor();
+  await page.locator(".notice").getByText("Không tìm thấy phòng này").waitFor();
 });

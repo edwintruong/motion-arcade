@@ -186,7 +186,7 @@ test("when the phone leaves, the computer is told and another phone can take its
   });
 });
 
-test("when the computer leaves, the phone is told and the room no longer exists", async () => {
+test("when the computer leaves, the phone is told and a late phone hears the room has closed", async () => {
   const { host, code } = await hostWithRoom();
   const phone = await connect();
   phone.send({ type: "join-room", code });
@@ -198,7 +198,7 @@ test("when the computer leaves, the phone is told and the room no longer exists"
   late.send({ type: "join-room", code });
   expect(await late.next()).toEqual({
     type: "error",
-    reason: "room-not-found",
+    reason: "room-ended",
   });
 });
 

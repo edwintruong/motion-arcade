@@ -1,15 +1,28 @@
 import { showDirectory } from "./directory";
 import { showController } from "./controller/controller";
 
+const params = new URLSearchParams(location.search);
+const touch = matchMedia("(pointer: coarse)").matches;
+
 /** Same URL on both devices: a touch-first device is the controller. */
 function role(): "host" | "controller" {
-  const asked = new URLSearchParams(location.search).get("role");
+  const asked = params.get("role");
   if (asked === "host" || asked === "controller") return asked;
-  return matchMedia("(pointer: coarse)").matches ? "controller" : "host";
+  return touch ? "controller" : "host";
+}
+
+function showInviteOnPhone(app: HTMLElement) {
+  app.className = "directory";
+  app.innerHTML = `<header><h1>Motion Arcade</h1></header>
+    <section class="room-error invite-on-phone" role="alert"><h2>Mở link này trên máy tính</h2>
+    <p>Đây là link mời vào phòng. Mở nó trên máy tính, rồi dùng điện thoại quét QR trên máy tính đó.</p>
+    <a href="/" class="back">Về trang chính</a></section>`;
 }
 
 const app = document.querySelector<HTMLElement>("#app")!;
-if (!new URLSearchParams(location.search).has("role")) showDirectory(app);
+// An invite link carries only the room: the computer joins, a phone is told where to open it.
+if (params.has("join") && !params.has("role") && touch) showInviteOnPhone(app);
+else if (!params.has("role") && !params.has("join")) showDirectory(app);
 else if (role() === "controller") showController(app);
 else {
   void import("./host/host")
@@ -17,7 +30,7 @@ else {
     .catch(() => {
       app.className = "directory";
       app.innerHTML =
-        '<header><h1>Motion Arcade</h1></header><p class="notice" role="status"></p><a href="/">Về sảnh</a>';
+        '<header><h1>Motion Arcade</h1></header><p class="notice" role="status"></p><a href="/">Về trang chính</a>';
       app.querySelector(".notice")!.textContent = navigator.onLine
         ? "Không tải được phòng. Hãy thử lại."
         : "Cần mạng để ghép điện thoại.";

@@ -2,9 +2,10 @@ import { guestProfile, rememberName, returnToLobby } from "../guest";
 import type { GameInfo, LobbyState } from "../../shared/multiplayer";
 import { CHARACTER_DESIGNS } from "../../shared/characters";
 import {
+  GENERIC_NAME,
   canReady,
   idleController,
-  soloAvailable,
+  seatName as numberedSeat,
 } from "../../shared/multiplayer";
 import { readStored, saveStored } from "../storage";
 import {
@@ -17,24 +18,24 @@ import type { ControllerMsg, HostMsg } from "../../shared/messages";
 import type { SwingKind } from "../../shared/gestures/swing";
 import { connect, type Connection } from "../connection";
 import { Sensors } from "./sensors";
-import {
-  modeLabel,
-  modeOptions,
-  selectMode,
-  updateModeOptions,
-  waitingMessage,
-} from "../play-mode";
+import { modeLabel } from "../play-mode";
+import { phoneHint } from "../room-steps";
 
 const errorTitles: Partial<Record<ErrorReason, string>> = {
-  "room-not-found": "Phòng đã đóng hoặc mã không đúng",
+  "room-not-found": "Không tìm thấy phòng",
+  "room-ended": "Phòng đã đóng",
   "room-full": "Phòng đã đầy",
-  "pairing-required": "Cần mã ghép cá nhân",
+  "pairing-required": "Cần QR trên máy tính của bạn",
 };
 
 const ERRORS: Partial<Record<ErrorReason, string>> = {
-  "room-not-found": "Phòng đã đóng. Kiểm tra lại mã trên máy tính.",
+  "room-not-found":
+    "Không có phòng nào dùng mã này. Kiểm tra lại mã trên máy tính.",
+  "room-ended":
+    "Máy tính đã đóng phòng này. Quét QR mới trên máy tính để vào lại.",
   "seat-taken": "Vị trí này đã có người. Chọn đúng vị trí trên máy tính.",
-  "pairing-required": "Dùng mã ghép cá nhân trên máy tính của bạn (8 ký tự).",
+  "pairing-required":
+    "Phòng này dùng QR riêng cho từng máy tính. Quét QR trên máy tính của bạn, hoặc bấm “Không quét được? Nhập mã” trên đó.",
   "already-in-room": "Hãy rời phòng hiện tại trước khi vào phòng khác.",
   "room-full": "Phòng này đã đủ điện thoại.",
   "bad-message": "Có lỗi xảy ra. Thử lại nhé.",
@@ -52,24 +53,24 @@ export function showController(app: HTMLElement) {
   app.innerHTML = `
     <h1>Motion Arcade</h1>
     <form data-screen="join">
-      <label>Tên của bạn<input name="guest" aria-label="Tên của bạn" required maxlength="24" autocomplete="nickname"></label><p>Nhập mã phòng hoặc mã ghép cá nhân đang hiện trên máy tính</p>
+      <label>Tên của bạn (không bắt buộc)<input name="guest" aria-label="Tên của bạn" maxlength="24" autocomplete="nickname" placeholder="Để trống cũng được"></label><p>Nhập mã đang hiện trên máy tính</p>
       <input name="code" maxlength="${PAIR_CODE_LENGTH}" autocomplete="off"
         autocapitalize="characters" spellcheck="false" aria-label="Mã phòng" />
       <button disabled>Vào phòng</button>
     </form>
     <section class="controller-settings" hidden>
       <p class="identity"></p>
-      <ol class="steps"><li>Nhân vật</li><li>Điều khiển</li><li data-swing-step>Vung thử</li><li>Sẵn sàng</li></ol>
+      <p class="you-are">Bạn là <b></b> <button type="button" class="link" data-act="change-character">Đổi</button></p>
       <div class="character-grid">${CHARACTER_DESIGNS.map((c) => `<button data-character="${c.id}"><img src="/portraits/${c.id}.png" alt=""><span>${c.name}</span></button>`).join("")}</div>
       <details class="profile-options"><summary>⚙ Cài đặt</summary>
       <label>Tên người chơi<input aria-label="Tên người chơi" maxlength="24" /></label>
       <button data-act="input-settings" class="quiet">Đổi cách điều khiển</button>
       <button data-act="character-settings" class="quiet">Đổi nhân vật</button>
+      <button data-act="recalibrate" class="quiet" hidden>Căn chỉnh lại</button>
       <label>Độ nhạy <input type="range" aria-label="Độ nhạy" min="0.6" max="1.6" step="0.1" value="1" /></label>
       <button data-act="hand" class="quiet"></button></details>
       <p class="readiness" aria-live="polite"></p>
       <p class="current-mode"></p>
-      <div class="phone-modes" aria-label="Kiểu chơi">${modeOptions}<button type="button" data-act="quick-ai">Chơi với máy</button></div>
       <button data-act="ready" disabled>Sẵn sàng</button>
     <section data-screen="enable" hidden>
       <details class="holding-guide"><summary>Cách cầm và căn chỉnh điện thoại</summary>
@@ -80,7 +81,7 @@ export function showController(app: HTMLElement) {
         <li>Đứng xa người và đồ vật xung quanh.</li>
       </ol></details>
       <p class="sensor-help" role="status" hidden></p>
-      <button data-act="enable">Bật cảm biến chuyển động</button>
+      <button data-act="enable">Bắt đầu</button>
       <button data-act="buttons" class="quiet">Dùng nút bấm</button>
     </section>
     <section data-screen="play" hidden>
@@ -109,7 +110,7 @@ export function showController(app: HTMLElement) {
     <section class="match-identity" hidden><strong></strong><span></span><output aria-label="Điểm số"></output></section>
     <section class="host-offline" role="status" hidden><h2>Máy tính mất kết nối</h2><p></p></section>
     <section class="room-error" role="alert" hidden><h2></h2><p></p>
-      <button data-act="retry-code">Nhập mã khác</button><a href="/" class="back">Về sảnh</a>
+      <button data-act="retry-code">Nhập mã khác</button><a href="/" class="back">Về trang chính</a>
     </section>
     <p class="waiting-turn" hidden>Đang có lượt chơi một người. Chờ về phòng chờ.</p>
     <strong class="countdown" role="status" hidden></strong>
@@ -169,13 +170,17 @@ export function showController(app: HTMLElement) {
     input.hidden = true;
     $("form p").hidden = true;
   }
-  if (!guestInput.value) guestInput.focus();
+  // A QR or link goes straight in; the form is only for typing a code.
+  form.hidden = useLink;
+  if (useLink) say("Đang vào phòng…");
   let game: GameInfo | undefined;
   let lobbyState: LobbyState | undefined;
   let hostWaitUntil: number | undefined;
   let joinError = false;
   let countdownEnd = 0;
   const control = { ...idleController(), characterChosen: false };
+  /** The character grid is open because the player asked to change. */
+  let picking = false;
   let pairedToRoom = false;
   let sensorAttempt = 0;
   const nameInput = $<HTMLInputElement>('[aria-label="Tên người chơi"]');
@@ -204,87 +209,56 @@ export function showController(app: HTMLElement) {
       playing &&
       control.input === "sensors"
     );
-    const step = !control.characterChosen
-      ? 0
-      : control.input === "none"
-        ? 1
-        : !canReady(control)
-          ? 2
-          : 3;
+    // 0 pick a character, 1 start the controls, 2 swing once, 3 ready.
+    const step =
+      picking || !control.characterChosen
+        ? 0
+        : control.input === "none"
+          ? 1
+          : !canReady(control)
+            ? 2
+            : 3;
     app.classList.toggle("in-match", countdown || playing || paused);
     $(".controller-settings").hidden =
       !available || !(setup || countdown || playing);
     $(".character-grid").hidden = !setup || step !== 0;
     for (const section of [
-      ".steps",
       ".profile-options",
       ".identity",
       ".readiness",
       ".current-mode",
     ])
       $(section).hidden = !setup;
-    app.querySelectorAll(".steps li").forEach((el, index) => {
-      el.className =
-        index < step || control.ready
-          ? "done"
-          : index === step
-            ? "current"
-            : "";
-      if (index === step) el.setAttribute("aria-current", "step");
-      else el.removeAttribute("aria-current");
-    });
-    $("[data-swing-step]").textContent =
-      control.input === "sensors" && !control.calibrated
-        ? "Căn chỉnh"
-        : "Vung thử";
+    $(".you-are").hidden = !setup || step === 0;
+    $(".you-are b").textContent =
+      CHARACTER_DESIGNS.find((c) => c.id === profile.character)?.name ?? "";
     for (const btn of app.querySelectorAll<HTMLButtonElement>(
       "[data-character]",
     )) {
       btn.setAttribute(
         "aria-pressed",
-        String(
-          control.characterChosen &&
-            btn.dataset.character === profile.character,
-        ),
+        String(btn.dataset.character === profile.character),
       );
     }
     $(".current-mode").textContent = `Kiểu chơi · ${modeLabel(game)}`;
-    const canSelect =
-      setup &&
-      step === 3 &&
-      game?.phase === "lobby" &&
-      lobbyState?.modeSelector !== undefined &&
-      lobbyState.modeSelector === seat?.slot;
-    const choice = $(".phone-modes");
-    choice.hidden = !canSelect;
-    updateModeOptions(choice, lobbyState, canSelect);
-    $("[data-act=quick-ai]").hidden = !(
-      canSelect &&
-      control.ready &&
-      game?.kind === "local2" &&
-      lobbyState &&
-      soloAvailable(lobbyState.players)
-    );
-    const calibrate = $("[data-act=calibrate]");
-    calibrate.textContent = control.calibrated ? "Căn chỉnh lại" : "Căn chỉnh";
-    calibrate.classList.toggle("quiet", control.calibrated);
+    $("[data-act=recalibrate]").hidden = control.input !== "sensors";
     const ready = $<HTMLButtonElement>("[data-act=ready]");
     ready.hidden = !((setup && step === 3) || countdown);
     ready.disabled = !available || !canReady(control);
     ready.textContent = control.ready ? "Đã sẵn sàng · hủy" : "Sẵn sàng";
     $(".readiness").textContent = control.ready
-      ? waitingMessage(lobbyState, seat?.slot)
+      ? lobbyState
+        ? phoneHint(lobbyState, seat?.slot ?? 0)
+        : ""
       : step === 0
         ? "Chọn nhân vật của bạn."
         : step === 1
-          ? "Chọn cách điều khiển."
+          ? "Bấm Bắt đầu rồi cho phép dùng cảm biến chuyển động."
           : step === 3
-            ? "Tốt lắm! Bấm Sẵn sàng."
-            : control.input === "sensors" && !control.calibrated
-              ? "Chĩa đầu điện thoại vào màn hình rồi bấm Căn chỉnh."
-              : control.input === "buttons"
-                ? "Bấm thử một cú đánh."
-                : "Vung thử một lần.";
+            ? "Bấm Sẵn sàng khi muốn chơi."
+            : control.input === "buttons"
+              ? "Bấm một nút đánh thử để sẵn sàng."
+              : "Chĩa điện thoại vào màn hình, vung một cái để sẵn sàng.";
     $("[data-act=leave-room]").hidden = !setup;
     $("[data-act=pause]").hidden = !(available && playing);
     $(".phone-paused").hidden = !(available && paused);
@@ -317,17 +291,6 @@ export function showController(app: HTMLElement) {
     updateCountdown();
     updateHostWait();
   }, 100);
-  $(".phone-modes").addEventListener("click", (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>(
-      "button",
-    );
-    if (!button || button.disabled || button.hidden) return;
-    const selection =
-      button.dataset.act === "quick-ai"
-        ? ({ type: "select-mode", kind: "ai", level: "normal" } as const)
-        : selectMode(button);
-    if (selection) conn?.send(selection);
-  });
   $("[data-act=retry-code]").onclick = () => {
     joinError = false;
     useLink = false;
@@ -337,6 +300,7 @@ export function showController(app: HTMLElement) {
     previewValid = true;
     $("h1").textContent = "Motion Arcade";
     $("form p").hidden = false;
+    form.hidden = false;
     show("join");
     refresh();
     input.focus();
@@ -372,6 +336,7 @@ export function showController(app: HTMLElement) {
     profile.character = button.dataset.character!;
     saveStored("controller-profile", profile, true);
     control.characterChosen = true;
+    picking = false;
     publishStatus();
   });
   $("[data-act=pause]").onclick = () => conn?.send({ type: "pause-game" });
@@ -394,6 +359,8 @@ export function showController(app: HTMLElement) {
   function tested() {
     if (!control.tested) {
       control.tested = true;
+      // The test swing is the ready signal: no separate button to find.
+      control.ready = canReady(control);
       navigator.vibrate?.(25);
       publishStatus();
     }
@@ -439,7 +406,11 @@ export function showController(app: HTMLElement) {
         document.hidden
       )
         return;
-      if (!control.calibrated) return;
+      if (!control.calibrated) {
+        // Aim by where the phone pointed just before the swing began.
+        control.calibrated = sensors.calibrate(500);
+        if (!control.calibrated) return;
+      }
       if (!control.tested) tested();
       else navigator.vibrate?.(25);
       toHost({ k: "swing", ...swing });
@@ -459,7 +430,6 @@ export function showController(app: HTMLElement) {
       joinError ||
       !previewValid ||
       joining ||
-      !guestInput.value.trim() ||
       ![ROOM_CODE_LENGTH, PAIR_CODE_LENGTH].includes(input.value.trim().length);
   };
   input.addEventListener("input", refresh);
@@ -468,8 +438,9 @@ export function showController(app: HTMLElement) {
     joining = true;
     refresh();
     say("Đang vào phòng…");
-    rememberName(guestInput.value);
-    profile.name = guestInput.value.trim();
+    const typed = guestInput.value.trim();
+    if (typed) rememberName(typed);
+    profile.name = typed || GENERIC_NAME;
     const code = input.value.trim().toUpperCase();
     if (isPairCode(code))
       c.send({ type: "pair-controller", code, token, profile });
@@ -515,11 +486,14 @@ export function showController(app: HTMLElement) {
     $<HTMLDetailsElement>(".profile-options").open = false;
     chooseInput();
   };
-  $("[data-act=character-settings]").onclick = () => {
-    control.characterChosen = false;
+  const changeCharacter = () => {
+    picking = true;
+    control.ready = false;
     $<HTMLDetailsElement>(".profile-options").open = false;
-    chooseInput();
+    publishStatus();
   };
+  $("[data-act=character-settings]").onclick = changeCharacter;
+  $("[data-act=change-character]").onclick = changeCharacter;
   $("[data-act=retry]").addEventListener("click", chooseInput);
   $("[data-act=choose-input]").addEventListener("click", chooseInput);
   $("[data-act=enable]").addEventListener("click", async () => {
@@ -539,18 +513,20 @@ export function showController(app: HTMLElement) {
       paired = "play";
       control.input = "sensors";
     } else {
-      paired = "enable";
-      $(".sensor-help").hidden = false;
-      $(".sensor-help").textContent =
+      enable.disabled = false;
+      useButtons(
         result === "denied"
-          ? "Chưa được cấp quyền. Kiểm tra quyền của trang trong trình duyệt rồi thử lại; hoặc chọn Dùng nút bấm."
-          : "Chưa nhận đủ hướng và chuyển động. Kiểm tra HTTPS, mở bằng Safari trên iPhone hoặc Chrome trên Android; thử lại hoặc chọn Dùng nút bấm.";
+          ? "Chưa được cho phép dùng cảm biến, nên đang dùng nút bấm. Muốn vung thật: cho phép cảm biến trong cài đặt trang rồi bấm Thử cảm biến lại."
+          : "Điện thoại chưa gửi được chuyển động (cần trang HTTPS, Safari trên iPhone hoặc Chrome trên Android), nên đang dùng nút bấm.",
+      );
+      say("");
+      return;
     }
     enable.disabled = false;
     publishStatus();
     say("");
   });
-  $("[data-act=buttons]").addEventListener("click", () => {
+  function useButtons(why = "Đang dùng nút bấm") {
     sensorAttempt++;
     $<HTMLButtonElement>("[data-act=enable]").disabled = false;
     sensors.stop();
@@ -561,15 +537,17 @@ export function showController(app: HTMLElement) {
       input: "buttons",
     });
     publishStatus();
-    $(".why").textContent = "Đang dùng nút bấm";
-  });
-  $("[data-act=calibrate]").addEventListener("click", () => {
+    $(".why").textContent = why;
+  }
+  $("[data-act=buttons]").addEventListener("click", () => useButtons());
+  const recalibrate = () => {
     control.calibrated = sensors.calibrate();
-    control.ready = false;
-    control.tested = false;
+    $<HTMLDetailsElement>(".profile-options").open = false;
     publishStatus();
     navigator.vibrate?.(15);
-  });
+  };
+  $("[data-act=calibrate]").addEventListener("click", recalibrate);
+  $("[data-act=recalibrate]").addEventListener("click", recalibrate);
 
   let leftHanded = profile.leftHanded;
   const handButton = $("[data-act=hand]");
@@ -625,9 +603,7 @@ export function showController(app: HTMLElement) {
       online = true;
       if (joinError) return;
       if (seat) c.send({ type: "join-room", ...seat });
-      else if (useLink && rememberedName) joinRoom(c);
-      else if (useLink && linkCode)
-        c.send({ type: "lookup-room", code: linkCode });
+      else if (useLink) joinRoom(c);
       else say("");
       refresh();
     },
@@ -642,11 +618,7 @@ export function showController(app: HTMLElement) {
       if (msg.type === "room-closed") {
         sensors.stop();
         if (msg.reason === "left") returnToLobby(msg.reason);
-        else
-          showRoomError(
-            "Phòng đã đóng",
-            "Hãy lấy mã mới từ máy tính để vào phòng khác.",
-          );
+        else showRoomError(errorTitles["room-ended"]!, ERRORS["room-ended"]!);
         return;
       }
       if (msg.type === "room-joined") {
@@ -667,6 +639,9 @@ export function showController(app: HTMLElement) {
           nameInput.value = profile.name;
         }
         $(".controller-settings").hidden = false;
+        // The room already gave this phone a character nobody else has.
+        control.characterChosen = true;
+        picking = false;
         $(".identity").textContent =
           `Người chơi ${msg.slot + 1} · ${msg.slot === 0 ? "Cam" : "Xanh"} · Phòng ${msg.code}`;
         $(".identity").dataset.slot = String(msg.slot);
@@ -734,9 +709,14 @@ export function showController(app: HTMLElement) {
           saveStored("controller-profile", profile, true);
         }
         $(".match-identity strong").textContent = profile.name;
-        if (own)
-          $(".identity").textContent =
-            `${own.profile.name} · Người chơi ${(seat?.slot ?? 0) + 1} · Phòng ${seat?.code ?? ""}`;
+        if (own) {
+          const seatName = numberedSeat((seat?.slot ?? 0) + 1);
+          $(".identity").textContent = [
+            ...(own.profile.name === seatName ? [] : [own.profile.name]),
+            seatName,
+            `Phòng ${seat?.code ?? ""}`,
+          ].join(" · ");
+        }
         if (
           own &&
           !own.status.ready &&
@@ -753,19 +733,14 @@ export function showController(app: HTMLElement) {
       } else if (msg.type === "peer-left") {
         showRoomError(
           "Phòng đã đóng",
-          "Máy tính đã rời phòng. Nhập mã phòng khác để tiếp tục.",
+          "Máy tính đã rời phòng. Quét QR mới trên máy tính để vào lại.",
         );
       } else if (msg.type === "error") {
         if (msg.reason === "character-taken") {
-          Object.assign(control, idleController(), { characterChosen: false });
-          paired = "enable";
-          sensors.stop();
+          picking = true;
+          control.ready = false;
           say("Nhân vật này đã có người chọn. Hãy chọn nhân vật khác.", "bad");
           renderSteps();
-          return;
-        }
-        if (msg.reason === "solo-unavailable") {
-          say("Đấu với máy và Tự tập cần đúng một điện thoại.", "bad");
           return;
         }
         joining = false;

@@ -1,12 +1,41 @@
-import {
-  PAIR_CODE_LENGTH,
-  ROOM_CODE_LENGTH,
-  isPairCode,
-} from "../shared/protocol";
 import { connect } from "./connection";
 import type { RoomListing } from "../shared/directory";
 import { mountHelp } from "./help";
 import { saveStored } from "./storage";
+import { readEntry } from "./entry";
+
+/** The three ways to play, each saying what it needs. */
+export const PLAY_CHOICES = [
+  {
+    id: "online",
+    title: "Chơi với bạn ở xa",
+    needs: "Cần: mỗi người 1 máy tính + 1 điện thoại",
+    query: { mode: "online" },
+  },
+  {
+    id: "ai",
+    title: "Chơi với máy",
+    needs: "Cần: 1 máy tính + 1 điện thoại",
+    query: { mode: "local2", play: "ai" },
+  },
+  {
+    id: "local2",
+    title: "Ngồi cạnh nhau",
+    needs: "Cần: 1 máy tính + 2 điện thoại",
+    query: { mode: "local2" },
+  },
+] as const;
+export type PlayChoice = (typeof PLAY_CHOICES)[number]["id"];
+
+const NOTICES: Record<string, string> = {
+  full: "Phòng đã đầy.",
+  closed: "Phòng đã đóng.",
+  ended: "Phòng này đã đóng. Hãy xin bạn link mới, hoặc tự tạo phòng.",
+  "not-found": "Không tìm thấy phòng này. Kiểm tra lại mã hoặc link.",
+  "owner-timeout": "Chủ phòng mất kết nối quá 60 giây. Phòng đã đóng.",
+  "owner-left": "Chủ phòng đã đóng phòng.",
+  left: "Bạn đã rời phòng.",
+};
 
 export function showDirectory(app: HTMLElement) {
   app.className = "directory";
@@ -18,16 +47,13 @@ export function showDirectory(app: HTMLElement) {
     <div class="directory-actions">${
       phone
         ? ""
-        : `<section><form class="create-room">
-      <button>Chơi trên màn hình này</button>
-      <details><summary>Tùy chọn</summary>
-      <label>Tên phòng<input aria-label="Tên phòng" maxlength="40" placeholder="Tên tự động"></label>
-      <label>Màn hình<select aria-label="Màn hình"><option value="local2">Một màn hình</option><option value="online">Hai màn hình</option></select></label>
-      <label>Ai thấy phòng?<select aria-label="Hiển thị phòng"><option value="public">Công khai</option><option value="private">Riêng tư</option></select></label>
-      </details></form></section>`
+        : `<section class="play-choices" aria-label="Chọn cách chơi">${PLAY_CHOICES.map(
+            (choice) =>
+              `<button type="button" class="play-choice" data-play="${choice.id}"><strong>${choice.title}</strong><span>${choice.needs}</span></button>`,
+          ).join("")}</section>`
     }
-    <section><form class="join-code"><label>${phone ? "Nhập mã" : "Có mã?"}<input aria-label="Mã để vào" required minlength="4" maxlength="${PAIR_CODE_LENGTH}" autocapitalize="characters"></label><button>Vào phòng</button></form>
-    ${phone ? "<p>Muốn tạo sân? Mở trang này trên máy tính.</p>" : ""}</section></div>
+    <section><form class="join-code"><label>${phone ? "Nhập mã" : "Có link hoặc mã từ bạn?"}<input aria-label="Mã để vào" required autocomplete="off" spellcheck="false" autocapitalize="characters"></label><button>${phone ? "Vào phòng" : "Vào"}</button></form>
+    ${phone ? "<p>Quét QR trên màn hình máy tính, hoặc nhập mã hiện ở đó.</p>" : ""}</section></div>
     ${
       phone
         ? ""
@@ -35,63 +61,55 @@ export function showDirectory(app: HTMLElement) {
       <div class="coach-viewport"></div>
       <p class="coach-caption" aria-live="polite"></p>
       <div class="coach-controls"></div>
-    </section>`
-    }
-    <section class="directory-rooms"><h2>Phòng đang mở</h2><p class="directory-status" role="status">Đang kết nối sảnh…</p><div class="room-list"></div></section></div>
+    </section>
+    <section class="directory-rooms" hidden><h2>Phòng đang mở</h2><p class="directory-status" role="status"></p><div class="room-list"></div></section>`
+    }</div>
   </section>`;
   const $ = <T extends HTMLElement>(s: string) => app.querySelector<T>(s)!;
-  const stopCoach = mountDirectoryCoach(app.querySelector(".landing-coach"));
+  const coach = mountDirectoryCoach(app.querySelector(".landing-coach"));
   mountHelp(app, phone ? "controller" : "host");
   let rooms: RoomListing[] = [];
   let connected = false;
   const notice = new URLSearchParams(location.search).get("notice");
-  $(".notice").textContent =
-    notice === "full"
-      ? "Phòng đã đầy."
-      : notice === "closed"
-        ? "Phòng đã đóng."
-        : notice === "owner-timeout"
-          ? "Chủ phòng mất kết nối quá 60 giây. Phòng đã đóng."
-          : notice === "owner-left"
-            ? "Chủ phòng đã đóng phòng."
-            : notice === "left"
-              ? "Bạn đã rời phòng."
-              : "";
-  $(".create-room")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    saveStored("host-session", null);
-    const q = new URLSearchParams({
-      role: "host",
-      roomName: $<HTMLInputElement>('[aria-label="Tên phòng"]').value.trim(),
-      visibility: $<HTMLSelectElement>('[aria-label="Hiển thị phòng"]').value,
-      mode: $<HTMLSelectElement>('[aria-label="Màn hình"]').value,
+  $(".notice").textContent = (notice && NOTICES[notice]) || "";
+  $(".notice").classList.toggle("shown", !!$(".notice").textContent);
+  for (const button of app.querySelectorAll<HTMLElement>("[data-play]")) {
+    const choice = PLAY_CHOICES.find((c) => c.id === button.dataset.play)!;
+    const preview = () => coach.show(choice.id);
+    button.addEventListener("pointerenter", preview);
+    button.addEventListener("focus", preview);
+    button.addEventListener("click", () => {
+      saveStored("host-session", null);
+      coach.stop();
+      location.href = `/?${new URLSearchParams({ role: "host", visibility: "private", ...choice.query })}`;
     });
-    stopCoach();
-    location.href = `/?${q}`;
-  });
-  function join(code: string) {
-    if (!phone && isPairCode(code)) {
-      $(".notice").textContent = "Mã này dành cho điện thoại.";
-      return;
-    }
-    if (code.length !== ROOM_CODE_LENGTH && !isPairCode(code)) {
-      $(".notice").textContent = "Kiểm tra lại mã trên màn hình phòng chờ.";
-      return;
-    }
+  }
+  function join(text: string) {
+    const entry = readEntry(text);
+    const say = (message: string) => {
+      $(".notice").textContent = message;
+      $(".notice").classList.add("shown");
+    };
+    if (!entry) return say("Kiểm tra lại mã hoặc link bạn được gửi.");
+    if (!phone && entry.kind === "pair")
+      return say("Mã 8 ký tự này dành cho điện thoại.");
     if (!phone) saveStored("host-session", null);
-    const q = new URLSearchParams({ role: phone ? "controller" : "host" });
-    q.set(!phone ? "join" : isPairCode(code) ? "pair" : "code", code);
-    stopCoach();
+    const q = new URLSearchParams(
+      phone
+        ? {
+            role: "controller",
+            [entry.kind === "pair" ? "pair" : "code"]: entry.code,
+          }
+        : { join: entry.code },
+    );
+    coach.stop();
     location.href = `/?${q}`;
   }
   $(".join-code").addEventListener("submit", (e) => {
     e.preventDefault();
-    join(
-      $<HTMLInputElement>('[aria-label="Mã để vào"]')
-        .value.trim()
-        .toUpperCase(),
-    );
+    join($<HTMLInputElement>('[aria-label="Mã để vào"]').value);
   });
+  if (phone) return;
   function render() {
     const list = $(".room-list");
     list.replaceChildren();
@@ -101,21 +119,15 @@ export function showDirectory(app: HTMLElement) {
       const title = document.createElement("h3");
       title.textContent = room.name;
       const info = document.createElement("p");
-      info.textContent = `${room.code} · ${age(room.createdAt)} · ${room.occupancy}/2 ${room.mode === "online" ? "máy" : "người"} · ${room.phase === "playing" ? "Đang chơi" : "Đang chờ"} · ${room.mode === "local2" ? "Một màn hình" : "Hai màn hình"}`;
+      info.textContent = `${room.code} · ${age(room.createdAt)} · ${room.occupancy}/2 máy · ${room.phase === "playing" ? "Đang chơi" : "Đang chờ"}`;
       const button = document.createElement("button");
       button.textContent = "Vào phòng";
       const unavailable =
-        room.mode === "local2" && !phone
-          ? "Dùng điện thoại để vào phòng này."
-          : room.mode === "online" && phone
-            ? "Dùng mã ghép cá nhân trên máy tính của bạn."
-            : room.phase === "playing"
-              ? "Phòng đang chơi."
-              : !room.joinable
-                ? room.occupancy < 2
-                  ? "Đang giữ chỗ cho thiết bị kết nối lại."
-                  : "Phòng đã đủ thiết bị."
-                : "";
+        room.phase === "playing"
+          ? "Phòng đang chơi."
+          : !room.joinable
+            ? "Phòng đã đủ máy."
+            : "";
       card.append(title, info);
       if (unavailable) {
         const hint = document.createElement("small");
@@ -127,9 +139,9 @@ export function showDirectory(app: HTMLElement) {
       }
       list.append(card);
     }
-    $(".directory-status").textContent = rooms.length
-      ? `${rooms.length} phòng công khai`
-      : "Chưa có phòng công khai.";
+    $(".directory-rooms").hidden = !rooms.length;
+    $(".directory-status").textContent =
+      `${rooms.length} phòng cho người lạ vào`;
   }
   setInterval(() => {
     if (connected) render();
@@ -144,8 +156,8 @@ export function showDirectory(app: HTMLElement) {
       }
     },
     onClose: () => {
-      $(".directory-status").textContent = "Mất kết nối · đang nối lại sảnh…";
       connected = false;
+      $(".directory-rooms").hidden = true;
       rooms = [];
       $(".room-list").replaceChildren();
     },
@@ -158,14 +170,16 @@ function age(createdAt: number) {
 }
 
 function mountDirectoryCoach(section: HTMLElement | null) {
-  if (!section) return () => {};
+  if (!section) return { stop: () => {}, show: (_choice: PlayChoice) => {} };
   const panel = section;
   let generation = 0;
-  let dispose: (() => void) | undefined;
+  let choice: PlayChoice | undefined;
+  let coach:
+    { dispose: () => void; play: (choice?: PlayChoice) => void } | undefined;
   function stop() {
     generation++;
-    dispose?.();
-    dispose = undefined;
+    coach?.dispose();
+    coach = undefined;
   }
   function start() {
     const thisGeneration = ++generation;
@@ -173,13 +187,13 @@ function mountDirectoryCoach(section: HTMLElement | null) {
       setTimeout(async () => {
         if (thisGeneration !== generation) return;
         try {
-          const { mountLandingCoach } = await import(
-            "../games/pickleball/landing-coach"
-          );
+          const { mountLandingCoach } =
+            await import("../games/pickleball/landing-coach");
           if (thisGeneration !== generation) return;
-          dispose = mountLandingCoach(panel, () => {
+          coach = mountLandingCoach(panel, () => {
             panel.hidden = true;
           });
+          if (choice) coach.play(choice);
         } catch {
           panel.hidden = true;
         }
@@ -191,5 +205,12 @@ function mountDirectoryCoach(section: HTMLElement | null) {
     if (event.persisted && !section.hidden) start();
   });
   start();
-  return stop;
+  return {
+    stop,
+    /** Tells the lesson for the way to play being looked at. */
+    show(next: PlayChoice) {
+      choice = next;
+      coach?.play(next);
+    },
+  };
 }

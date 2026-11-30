@@ -4,11 +4,10 @@ import {
   type Pose,
 } from "../../client/coach/timeline";
 
-export type ComputerScreen = "code" | "lobby" | "court";
+export type ComputerScreen = "code" | "invite" | "lobby" | "court";
 export type PhoneScreen = "dark" | "scan" | "joined" | "ready";
 export type CoachEvent =
-  | { kind: "scan" | "return" }
-  | { kind: "hit"; stroke: "forehand" | "lob" };
+  { kind: "scan" | "return" } | { kind: "hit"; stroke: "forehand" | "lob" };
 
 const hold = (at: number, pose: Partial<Pose> = {}) => ({
   at,
@@ -221,3 +220,39 @@ export const pickleballCoach: CoachScript<
     events: rallyEvents,
   },
 ];
+
+type Script = typeof pickleballCoach;
+const scene = (id: string) => pickleballCoach.find((s) => s.id === id)!;
+const retell = (id: string, caption: string) => ({ ...scene(id), caption });
+
+/** The same lesson told for each way to play; no choice keeps the general one. */
+export function coachFor(choice?: "online" | "ai" | "local2"): Script {
+  if (choice === "online")
+    return [
+      retell("open", "Chọn Chơi với bạn ở xa trên máy tính."),
+      {
+        ...scene("open"),
+        id: "invite",
+        caption: "Gửi link mời cho bạn ở nơi khác.",
+        computer: [{ at: 0, state: "invite" }],
+      },
+      retell("scan", "Mỗi người quét QR trên máy tính của mình."),
+      scene("grip"),
+      retell("swing", "Hai bạn đánh với nhau qua mạng."),
+    ];
+  if (choice === "ai")
+    return [
+      retell("open", "Chọn Chơi với máy trên máy tính."),
+      scene("scan"),
+      scene("grip"),
+      retell("swing", "Vung tay để đánh với máy."),
+    ];
+  if (choice === "local2")
+    return [
+      retell("open", "Chọn Ngồi cạnh nhau trên máy tính."),
+      retell("scan", "Hai người quét cùng một QR."),
+      scene("grip"),
+      retell("swing", "Màn hình chia đôi, mỗi người một bên."),
+    ];
+  return pickleballCoach;
+}

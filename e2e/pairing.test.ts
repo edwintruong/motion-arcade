@@ -17,13 +17,12 @@ afterAll(closeBrowser);
 
 test("a phone pairs with the room code and the computer shows it connected", async () => {
   const host = await openHost();
-  await host.page.waitForSelector("text=Quét QR để kết nối điện thoại");
+  await host.page
+    .locator(".room-steps .current")
+    .getByText("Người chơi 1 quét QR")
+    .waitFor();
   const phone = await openPhone(host.code, { sensors: false });
-  await host.page.waitForFunction(() =>
-    document
-      .querySelector(".status")
-      ?.textContent?.includes("đang chọn cách điều khiển"),
-  );
+  await host.page.locator(".seat-status").getByText("✓ Đã vào").waitFor();
   expect(await phone.page.locator(".identity").textContent()).toContain(
     host.code,
   );
@@ -37,7 +36,7 @@ test("a wrong room code shows an error and lets the player try again", async () 
   await page.goto(host.page.url().replace("role=host", "role=controller"));
   await page.fill("input[name=code]", host.code === "ZZZZ" ? "YYYY" : "ZZZZ");
   await page.click("form button");
-  await page.waitForSelector("text=Phòng đã đóng");
+  await page.getByRole("heading", { name: "Không tìm thấy phòng" }).waitFor();
   await page.getByRole("button", { name: "Nhập mã khác" }).click();
   await page.fill("input[name=code]", host.code.toLowerCase());
   await page.click("form button");
@@ -82,19 +81,14 @@ test("a device whose motion sensors cannot be used gets guidance and tap buttons
   const host = await openHost();
   const phone = await openPhone(host.code, { sensors: false });
   await phone.page.click("[data-act=enable]");
-  await phone.page.waitForFunction(() =>
-    /Chưa nhận đủ|Chưa được cấp quyền/.test(
-      document.querySelector(".sensor-help")?.textContent ?? "",
-    ),
-  );
-  await phone.page.click("[data-act=buttons]");
+  await phone.page.locator(".why").getByText("nên đang dùng nút bấm").waitFor();
   await phone.page.click("[data-swing=lob]");
-  await phone.page.waitForSelector("text=Tốt lắm!");
+  await phone.page.getByRole("button", { name: "Đã sẵn sàng · hủy" }).waitFor();
   await host.page.click("[data-act=settings]");
   await host.page.waitForSelector("text=/Lốp · lực 60%/");
 });
 
-test("a first QR visit verifies the room before asking for a name; a returning player joins directly", async () => {
+test("a first QR visit goes straight in with a numbered name, even on a slow connection; a name typed later is remembered", async () => {
   const host = await openHost("&roomName=Sân+An");
   const context = await (
     await launch()
@@ -108,7 +102,6 @@ test("a first QR visit verifies the room before asking for a name; a returning p
     const link = new URL(
       (await host.page.locator(".pair-card a").getAttribute("href"))!,
     );
-    link.searchParams.delete("roomName");
     await phone.addInitScript(() => {
       window.WebSocket = class extends WebSocket {
         override set onopen(listener: WebSocket["onopen"]) {
@@ -121,23 +114,24 @@ test("a first QR visit verifies the room before asking for a name; a returning p
       };
     });
     await phone.goto(link.href);
-    const name = phone.getByRole("textbox", { name: "Tên của bạn" });
-    expect(await name.evaluate((el) => document.activeElement === el)).toBe(
-      true,
+    await phone.getByText("Đang vào phòng…").waitFor();
+    expect(await phone.isVisible("form")).toBe(false);
+    await phone.locator(".you-are").waitFor();
+    expect(await phone.locator(".identity").textContent()).toContain(
+      "Người chơi 1",
     );
-    expect(await phone.isVisible("[name=code]")).toBe(false);
-    expect(await phone.isVisible("[data-act=leave-room]")).toBe(false);
     expect(await phone.locator("dialog[open]").count()).toBe(0);
-    await name.fill("Thảo");
-    await phone.getByRole("heading", { name: "Sân An" }).waitFor();
-    await phone.getByRole("button", { name: "Vào phòng" }).click();
-    await phone.waitForSelector(".character-grid");
+    await phone.locator(".profile-options summary").click();
+    await phone.getByLabel("Tên người chơi").fill("Thảo");
+    await phone.getByLabel("Tên người chơi").press("Enter");
+    await phone.getByLabel("Tên người chơi").blur();
+    await phone.locator(".identity").getByText("Thảo").waitFor();
     phone.once("dialog", (dialog) => dialog.accept());
     await phone.click("[data-act=leave-room]");
     await phone.waitForSelector(".directory");
     await phone.goto(link.href);
-    await phone.waitForSelector(".character-grid");
-    expect(await phone.locator(".identity").textContent()).toContain("Thảo");
+    await phone.locator(".you-are").waitFor();
+    await phone.locator(".identity").getByText("Thảo").waitFor();
   } finally {
     await context.close();
   }
@@ -151,17 +145,19 @@ test("a fresh QR visitor gets a route back when the room is gone or needs a pers
   try {
     const page = await context.newPage();
     await page.goto(`${BASE}/?role=controller&code=${host.code}`);
-    await page.getByText("Dùng mã ghép cá nhân", { exact: false }).waitFor();
-    expect(await page.getByRole("link", { name: "Về sảnh" }).isVisible()).toBe(
-      true,
-    );
+    await page
+      .getByText("Quét QR trên máy tính của bạn", { exact: false })
+      .waitFor();
+    expect(
+      await page.getByRole("link", { name: "Về trang chính" }).isVisible(),
+    ).toBe(true);
     await page.goto(`${BASE}/?role=controller&pair=${host.pair}`);
-    await page.getByRole("heading", { name: "Sân riêng" }).waitFor();
+    await page.locator(".you-are").waitFor();
     await host.page.click("[data-act=leave-room]");
     await host.page.waitForSelector(".directory");
     await page.reload();
-    await page.getByText("Phòng đã đóng.", { exact: false }).waitFor();
-    await page.getByRole("link", { name: "Về sảnh" }).click();
+    await page.getByRole("heading", { name: "Phòng đã đóng" }).waitFor();
+    await page.getByRole("link", { name: "Về trang chính" }).click();
     await page.waitForSelector(".directory");
   } finally {
     await context.close();

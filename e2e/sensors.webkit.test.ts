@@ -74,14 +74,12 @@ test("WebKit phone: denied permission can use buttons, then retry sensors and co
   await phone.goto(`${BASE}/?role=controller&code=${host.code}&slot=0`);
   await chooseCharacter(phone);
   await phone.click("[data-act=enable]");
-  await phone.waitForSelector("text=Chưa được cấp quyền");
+  await phone.waitForSelector("text=Chưa được cho phép dùng cảm biến");
   expect(await phone.evaluate(() => (window as any).permissionCalls)).toEqual([
     "motion",
     "orientation",
   ]);
-  await phone.click("[data-act=buttons]");
   await phone.click("[data-swing=forehand]");
-  await phone.click("[data-act=ready]");
   await host.page.waitForFunction(() =>
     document.querySelector(".seat-status")?.textContent?.includes("✓ Sẵn sàng"),
   );
@@ -89,10 +87,8 @@ test("WebKit phone: denied permission can use buttons, then retry sensors and co
   await phone.click("[data-act=input-settings]");
   await phone.evaluate(() => ((window as any).sensorPermission = "granted"));
   await phone.click("[data-act=enable]");
-  await phone.waitForSelector("[data-act=calibrate]:visible");
-  await phone.click("[data-act=calibrate]");
+  await phone.locator("[data-screen=play]").waitFor();
   await swing(phone);
-  await phone.click("[data-act=ready]");
   await host.page.waitForFunction(() =>
     document.querySelector(".seat-status")?.textContent?.includes("✓ Sẵn sàng"),
   );

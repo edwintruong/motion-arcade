@@ -19,6 +19,8 @@ type Permissioned = { requestPermission?: () => Promise<string> };
 /** The phone's motion sensors, turned into calibrated orientation and swings. */
 export class Sensors {
   private raw: Quat = IDENTITY;
+  /** Recent raw orientations, so a swing can be aimed by where it started. */
+  private history: { t: number; q: Quat }[] = [];
   private calibration: Quat | null = null;
   private detector = new SwingDetector();
   private lastSent = 0;
@@ -41,6 +43,7 @@ export class Sensors {
     this.listeners?.abort();
     this.listeners = undefined;
     this.calibration = null;
+    this.history = [];
     this.orientationAt = this.motionAt = -Infinity;
     this.detector = new SwingDetector({ leftHanded: this.leftHanded });
     this.movement = new MovementDetector();
@@ -53,10 +56,19 @@ export class Sensors {
     this.detector.setLeftHanded(leftHanded);
   }
 
-  /** Whatever the phone points at now becomes "straight at the screen". */
-  calibrate() {
+  /**
+   * Whatever the phone pointed at `before` milliseconds ago becomes
+   * "straight at the screen": a first swing is aimed where it started.
+   */
+  calibrate(before = 0) {
     if (!this.healthy()) return false;
-    this.calibration = yawCalibration(this.raw);
+    const at = performance.now() - before;
+    const aimed =
+      before > 0
+        ? ([...this.history].reverse().find((h) => h.t <= at) ??
+          this.history[0])
+        : undefined;
+    this.calibration = yawCalibration(aimed?.q ?? this.raw);
     if (!this.calibration) return false;
     this.movement.calibrate(this.current());
     this.handlers.onMove?.({ x: 0, y: 0 });
@@ -102,6 +114,9 @@ export class Sensors {
         if (![e.alpha, e.beta, e.gamma].every(Number.isFinite)) return;
         this.orientationAt = performance.now();
         this.raw = deviceOrientationToQuat(e.alpha, e.beta, e.gamma);
+        this.history.push({ t: this.orientationAt, q: this.raw });
+        while (this.history[0]!.t < this.orientationAt - 1500)
+          this.history.shift();
 
         const now = performance.now();
         if (now - this.lastSent < 33) return; // ~30 Hz is plenty for drawing

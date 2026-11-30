@@ -1,5 +1,5 @@
 import { createCoachScene, type CoachVisuals } from "./scene";
-import { advance, sample, seek } from "./timeline";
+import { advance, sample, seek, type CoachScript } from "./timeline";
 
 export function mountCoach<C, P, E>(
   section: HTMLElement,
@@ -9,22 +9,26 @@ export function mountCoach<C, P, E>(
   const viewport = section.querySelector<HTMLElement>(".coach-viewport")!;
   const caption = section.querySelector<HTMLElement>(".coach-caption")!;
   const controls = section.querySelector<HTMLElement>(".coach-controls")!;
-  const { script } = visuals;
+  let script = visuals.script;
   const scene = createCoachScene(visuals);
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  const dots = script.map((_, index) => {
-    const dot = document.createElement("button");
-    dot.type = "button";
-    dot.className = "coach-dot";
-    dot.setAttribute("aria-label", `Bước ${index + 1}`);
-    dot.addEventListener("click", () => navigate(index), options);
-    return dot;
-  });
+  let dots: HTMLButtonElement[] = [];
   const steps = document.createElement("div");
   steps.className = "coach-steps";
-  steps.append(...dots);
+  function makeDots() {
+    dots = script.map((_, index) => {
+      const dot = document.createElement("button");
+      dot.type = "button";
+      dot.className = "coach-dot";
+      dot.setAttribute("aria-label", `Bước ${index + 1}`);
+      dot.addEventListener("click", () => navigate(index), options);
+      return dot;
+    });
+    steps.replaceChildren(...dots);
+  }
+  makeDots();
   const pause = document.createElement("button");
   pause.type = "button";
   pause.className = "quiet coach-pause";
@@ -130,6 +134,16 @@ export function mountCoach<C, P, E>(
   resize.observe(viewport);
   navigate(0);
 
+  /** Shows another script from its first step, keeping the scene. */
+  function setScript(next: CoachScript<C, P, E>) {
+    if (next === script || disposed) return;
+    script = next;
+    selected = -1;
+    drawnAt = undefined;
+    makeDots();
+    navigate(0);
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -146,5 +160,5 @@ export function mountCoach<C, P, E>(
     onError();
   }
 
-  return dispose;
+  return { dispose, setScript };
 }

@@ -74,7 +74,7 @@ test("the cached landing page explains that room creation needs a network", asyn
   await page.reload();
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await context.setOffline(true);
-  await page.getByRole("button", { name: "Chơi trên màn hình này" }).click();
+  await page.getByRole("button", { name: /^Chơi với máy/ }).click();
   await page
     .getByText("Cần mạng để ghép điện thoại", { exact: false })
     .waitFor();

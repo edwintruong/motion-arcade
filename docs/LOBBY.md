@@ -5,21 +5,47 @@ Phạm vi đã thống nhất: GitHub #10–#17. Mốc review trước triển k
 
 ## Vào chơi
 
-Mở trang gốc trên máy tính và bấm **Chơi trên màn hình này**. Mở **Tùy chọn** để đặt tên sân, chọn hai màn hình hoặc tạo phòng riêng. Người chơi nhập tên trên điện thoại. Phiên ngẫu nhiên giữ đúng vị trí khi nối lại.
+Trang chính trên máy tính có ba thẻ. Mỗi thẻ ghi rõ cần những thiết bị gì. Bấm một thẻ là tạo phòng riêng tư, tên phòng tự động.
 
-- Một máy tính, hai điện thoại: dùng tùy chọn **Một màn hình** mặc định.
-  Cả hai dùng cùng QR/link/mã phòng. Server chia vị trí theo lượt vào,
-  thêm hậu tố khi trùng tên. Góc sân mặc định chia đôi nhìn dọc.
-- Hai máy tính, hai điện thoại: chọn **Hai màn hình** trước khi tạo phòng,
-  máy tính còn lại chọn phòng trong sảnh hoặc nhập mã. Mỗi máy hiện một mã
-  ghép cá nhân tám ký tự và QR; điện thoại ghép vào đúng máy đó.
-- Phòng công khai có trong sảnh, phòng riêng chỉ vào qua mã/link.
-  Mỗi trận có hai người. Các phòng có điểm, tay cầm và trận riêng.
-- Trên điện thoại, chọn nhân vật, chọn cách điều khiển, thử tay cầm rồi bấm **Sẵn sàng**. Cả hai điện thoại phải sẵn sàng khi đấu hai người. Tự tập và đấu với máy cần một điện thoại sẵn sàng.
+- **Chơi với bạn ở xa** (mỗi người 1 máy tính + 1 điện thoại). Máy tính hiện QR cho
+  điện thoại của chính nó. Mã ghép 8 ký tự giấu sau "Không quét được? Nhập mã".
+  Khối **Mời bạn** có nút sao chép hoặc chia sẻ link `/?join=MÃ`, kèm mã phòng 4 ký tự
+  để đọc qua điện thoại. Bạn mở link trên máy tính là vào thẳng phòng. Nếu mở link trên
+  điện thoại thì trang báo cần mở trên máy tính.
+- **Chơi với máy** (1 máy tính + 1 điện thoại). Phòng mở sẵn kiểu Đấu với máy, mức Vừa.
+  Máy tính đổi được sang Dễ, Khó hoặc Tự tập. Có điện thoại thứ hai vào thì phòng chuyển
+  sang Hai người.
+- **Ngồi cạnh nhau** (1 máy tính + 2 điện thoại). Hai điện thoại quét cùng một QR. Server
+  chia vị trí theo thứ tự vào. Màn hình chia đôi, mỗi người nhìn dọc sân về phía mình.
 
-Tên, tùy chỉnh tay cầm được nhớ trong trình duyệt. Tắt lưu trữ vẫn chơi được,
-nhưng không đảm bảo giữ phiên khi tải lại. Cùng mã phòng không thay thế quyền ghép
-cá nhân trong chế độ hai màn hình.
+Ô "Có link hoặc mã từ bạn?" nhận được cả mã 4 ký tự lẫn link mời dán vào.
+
+Phòng chờ trên máy tính có danh sách bước riêng cho từng chế độ. Bước đã xong tự đánh
+dấu ✓, bước đang làm được làm nổi bật, và bước bị lùi lại thì bỏ dấu (ví dụ điện thoại
+mất kết nối). Khi đã sẵn sàng, điện thoại hiện một câu cho biết đang chờ ai.
+
+Khi chưa có bạn vào, phòng online có link **Chưa thấy bạn? Đánh với máy trong lúc chờ**.
+Nếu bạn vào giữa trận, trận không bị ngắt: máy tính hiện thông báo và nút "Dừng để đấu
+với …". Hết trận thì phòng chuyển sang đấu với bạn.
+
+Phòng không hiện trong danh sách công khai. Chủ phòng online phải tự bật **Cho người lạ vào**
+thì phòng mới hiện. Phòng một màn hình không bao giờ hiện. Trên điện thoại, trang chính chỉ
+có ô nhập mã.
+
+Trên điện thoại: quét QR là vào luôn, không phải gõ tên. Tên mặc định là "Người chơi N",
+đổi được trong ⚙. Nhân vật được giao sẵn (ưu tiên nhân vật đã nhớ nếu còn trống) và có nút
+"Đổi". Bấm **Bắt đầu** để bật cảm biến. Nếu không bật được thì tự chuyển sang nút bấm và
+nói lý do. Cú vung thử đầu tiên vừa căn chỉnh (theo hướng cầm ngay trước khi vung) vừa làm
+điện thoại sẵn sàng. Có thể huỷ sẵn sàng, và căn chỉnh lại trong ⚙.
+
+Mã của phòng đã đóng (cả mã ghép 8 ký tự) được nhớ 6 giờ. Trong thời gian đó, ai dùng mã
+sẽ được báo "Phòng đã đóng", không gộp chung với "Không tìm thấy phòng".
+
+Tên và tùy chỉnh tay cầm được nhớ trong trình duyệt. Tắt lưu trữ vẫn chơi được, nhưng
+không đảm bảo giữ phiên khi tải lại.
+
+Hướng dẫn trên trang chính vẫn giữ nguyên: đoạn hoạt hình đổi kịch bản theo thẻ đang trỏ
+hoặc đang chọn, và có hộp **Cách chơi**.
 
 ## Vòng đời
 
@@ -32,7 +58,7 @@ Hết trận về phòng chờ, giữ ghép điện thoại; cả hai xác nhậ
 
 ## Hướng dẫn và ủng hộ
 
-Mở hướng dẫn bằng **Cách chơi** trong sảnh. Cảm biến cần HTTPS; quyền phải được cấp từ thao tác
+Mở hướng dẫn bằng **Cách chơi** trên trang chính. Cảm biến cần HTTPS; quyền phải được cấp từ thao tác
 người dùng. Thử thiết bị thật Android Chrome và iPhone Safari vẫn theo dõi ở #9.
 
 Modal ủng hộ là tùy chọn. Ảnh gốc được phục vụ từ

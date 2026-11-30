@@ -21,7 +21,7 @@ test("the phone explains how to hold and swing it before play", async () => {
   const phone = await openPhone(host.code, { sensors: false });
   await phone.page.click(".holding-guide summary");
   await phone.page.waitForSelector("text=Cầm điện thoại như cán vợt");
-  await phone.page.waitForSelector("text=Căn chỉnh");
+  await phone.page.waitForSelector("text=Cách cầm và căn chỉnh");
 });
 
 test("losing the phone pauses the game; it rejoins its room by itself and play resumes", async () => {

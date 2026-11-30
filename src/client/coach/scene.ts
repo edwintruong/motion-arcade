@@ -11,6 +11,7 @@ export interface ScreenSurface {
 }
 
 export interface CoachVisuals<C, P, E> {
+  /** The script shown first; the scene itself never reads it. */
   script: CoachScript<C, P, E>;
   drawComputer(
     surface: ScreenSurface,

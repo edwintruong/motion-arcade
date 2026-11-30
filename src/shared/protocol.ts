@@ -50,6 +50,8 @@ export type ClientMessage =
       level?: "easy" | "normal" | "hard";
     }
   | { type: "pause-game" | "resume-game" }
+  /** An online room's owner lets strangers find it, or hides it again. */
+  | { type: "set-visibility"; visibility: "public" | "private" }
   | { type: "continue-wait" }
   | { type: "end-game" }
   | {
@@ -80,6 +82,8 @@ export type ErrorReason =
   | "pairing-required"
   | "already-in-room"
   | "room-not-found"
+  /** The code belonged to a room that has since closed. */
+  | "room-ended"
   | "room-full"
   | "seat-taken"
   | "session-expired"

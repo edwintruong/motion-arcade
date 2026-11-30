@@ -2,7 +2,6 @@ import type { ClientMessage } from "../shared/protocol";
 import {
   soloAvailable,
   type GameInfo,
-  type LobbyPlayer,
   type LobbyState,
 } from "../shared/multiplayer";
 
@@ -69,52 +68,4 @@ export function updateModeOptions(
       ),
     );
   }
-}
-
-function playerTask(player: LobbyPlayer, waiting: boolean) {
-  const { status, profile } = player;
-  if (waiting) return `Chờ ${profile.name} sẵn sàng`;
-  if (!status.characterChosen) return `${profile.name} đang chọn nhân vật…`;
-  if (status.input === "none")
-    return `${profile.name} đang chọn cách điều khiển…`;
-  if (status.input === "sensors" && !status.calibrated)
-    return `${profile.name} đang căn chỉnh…`;
-  return status.tested
-    ? `Chờ ${profile.name} bấm Sẵn sàng`
-    : `${profile.name} đang thử tay cầm…`;
-}
-
-export function waitingMessage(
-  state: LobbyState | undefined,
-  ownSlot?: number,
-) {
-  if (!state) return "Đang kết nối phòng…";
-  const { game, opponentScreen, opponent } = state;
-  const players = state.players.filter((player) => player.connected);
-  if (!players.length) return "Quét QR để kết nối điện thoại.";
-  if (opponentScreen === "waiting") return "Chờ máy tính bạn bè nhập mã phòng.";
-  if (opponentScreen === "disconnected")
-    return "Chờ máy tính đối thủ kết nối lại.";
-  if (opponentScreen === "connected" && !opponent?.connected)
-    return opponent?.disconnected
-      ? `Chờ ${opponent.profile.name} kết nối lại.`
-      : "Chờ người chơi 2 kết nối điện thoại.";
-  if (game?.kind === "local2" && players.length < 2) {
-    const away = state.players.find((player) => player.disconnected);
-    if (away) {
-      return `Chờ ${away.profile.name} kết nối lại${players[0]?.status.ready ? " · hoặc chọn Đấu với máy." : "."}`;
-    }
-  }
-  if (game?.kind === "local2" && players.length < 2 && players[0]?.status.ready)
-    return ownSlot === undefined
-      ? `Chờ người chơi 2 · ${players[0].profile.name} có thể chọn Đấu với máy.`
-      : "Chờ người chơi 2 quét QR · hoặc chơi với máy.";
-  const pending = [
-    ...players.filter((player) => player.slot !== ownSlot),
-    ...(opponent ? [opponent] : []),
-  ].find((player) => !player.status.ready);
-  if (pending) return playerTask(pending, ownSlot !== undefined);
-  return game?.kind === "local2" && players.length < 2
-    ? "Chờ người chơi 2 quét QR."
-    : "Đang chuẩn bị bắt đầu…";
 }

@@ -4,12 +4,8 @@ import { parseRoomSettings } from "../../shared/directory";
 import QRCode from "qrcode";
 import type { LobbyState, GameInfo } from "../../shared/multiplayer";
 import { readStored, saveStored } from "../storage";
-import {
-  modeOptions,
-  selectMode,
-  updateModeOptions,
-  waitingMessage,
-} from "../play-mode";
+import { modeOptions, selectMode, updateModeOptions } from "../play-mode";
+import { roomSteps } from "../room-steps";
 import {
   parseControllerMsg,
   type ControllerMsg,
@@ -44,8 +40,9 @@ export function showHost(app: HTMLElement) {
   const settings = parseRoomSettings({
     name: params.get("roomName") ?? "",
     mode: params.get("mode") || "local2",
-    visibility: params.get("visibility") || "public",
-  }) ?? { name: "", mode: "local2", visibility: "public" };
+    visibility: params.get("visibility") || "private",
+    play: params.get("play") ?? undefined,
+  }) ?? { name: "", mode: "local2", visibility: "private" };
   const joinCode = params.get("join");
   let joined = false;
   app.className = "host";
@@ -55,6 +52,9 @@ export function showHost(app: HTMLElement) {
       <header><div><span class="eyebrow">Motion Arcade</span><h1 class="room-title"></h1></div>
         <div><button class="quiet" data-act="settings" aria-label="Cài đặt">⚙</button> <button class="quiet" data-act="leave-room">Rời phòng</button></div></header>
       <section class="pairing" aria-label="Ghép tay cầm"></section>
+      <section class="room-steps-panel" aria-label="Các bước"><ol class="room-steps" aria-live="polite"></ol>
+        <p class="solo-waiting" hidden>Đang chuẩn bị đánh với máy. Vung thử trên điện thoại để bắt đầu. <button class="link" data-act="wait-friend">Thôi, chờ bạn</button></p>
+      </section>
       <section class="seats" aria-live="polite"></section>
       <nav class="menu" aria-label="Kiểu chơi"><strong>Kiểu chơi</strong>
         ${modeOptions}</nav>
@@ -65,6 +65,7 @@ export function showHost(app: HTMLElement) {
       <div class="topbar">
         <button class="quiet" data-act="pause" aria-label="Tạm dừng">Tạm dừng</button>
       </div>
+      <div class="friend-banner" role="status" hidden><span></span><button data-act="stop-for-friend"></button></div>
       <div class="hud"></div>
       <div class="paused" hidden>
         <h2>Tạm dừng</h2>
@@ -115,6 +116,11 @@ export function showHost(app: HTMLElement) {
   let hostCode =
     typeof cachedHost?.code === "string" ? cachedHost.code : undefined;
   const hostCodeBeforeResume = hostCode;
+  const inviteUrl = (roomCode: string) => {
+    const url = new URL(location.origin);
+    url.searchParams.set("join", roomCode);
+    return url.href;
+  };
   function renderPairing(roomCode: string, pairCode?: string) {
     const area = $(".pairing");
     area.replaceChildren();
@@ -125,7 +131,7 @@ export function showHost(app: HTMLElement) {
     url.searchParams.set(pairCode ? "pair" : "code", pairCode ?? roomCode);
     const title = document.createElement("strong");
     title.textContent = pairCode
-      ? "Quét để ghép điện thoại của bạn"
+      ? "Quét bằng điện thoại của bạn"
       : "Quét để vào phòng";
     const code = document.createElement("b");
     code.className = "code";
@@ -134,25 +140,60 @@ export function showHost(app: HTMLElement) {
     link.href = url.href;
     link.target = "_blank";
     link.rel = "noopener";
+    link.textContent = location.host;
     const img = document.createElement("img");
-    img.alt = pairCode ? "QR ghép cá nhân" : "QR chung của phòng";
+    img.alt = pairCode ? "QR cho điện thoại của bạn" : "QR chung của phòng";
     img.width = img.height = 200;
     QRCode.toDataURL(url.href, { width: 256, margin: 4 })
       .then((data) => (img.src = data))
       .catch(() => img.remove());
-    link.textContent = location.host;
-    card.append(title, img, code, link);
-    area.append(card);
     if (pairCode) {
-      const note = document.createElement("p");
-      note.className = "friend-code";
-      note.textContent = `Máy tính của bạn bè nhập mã phòng ${joinCode ?? roomCode}`;
-      area.append(note);
+      // The personal code is only a fallback: the QR is what a phone needs.
+      const manual = document.createElement("details");
+      manual.className = "manual-code";
+      const summary = document.createElement("summary");
+      summary.textContent = "Không quét được? Nhập mã";
+      const how = document.createElement("p");
+      how.append("Mở ", link, " trên điện thoại rồi nhập mã:");
+      manual.append(summary, how, code);
+      card.append(title, img, manual);
+    } else card.append(title, img, code, link);
+    area.append(card);
+    if (pairCode && !joinCode) area.append(inviteBlock(roomCode));
+  }
+  function inviteBlock(roomCode: string) {
+    const invite = document.createElement("section");
+    invite.className = "invite";
+    invite.setAttribute("aria-label", "Mời bạn");
+    invite.innerHTML = `<h2>Mời bạn</h2>
+      <p>Bạn mở link này trên máy tính là vào phòng.</p>
+      <div class="invite-actions"><button data-act="copy-invite">Sao chép link mời</button><button class="quiet" data-act="share-invite" hidden>Chia sẻ</button></div>
+      <p class="copy-status" role="status"></p>
+      <p class="invite-code">Hoặc đọc mã phòng: <b></b></p>
+      <label class="stranger-toggle"><input type="checkbox" data-act="public"> Cho người lạ vào</label>`;
+    invite.querySelector(".invite-code b")!.textContent = roomCode;
+    invite.querySelector<HTMLElement>("[data-act=share-invite]")!.hidden =
+      !navigator.share;
+    invite.querySelector<HTMLInputElement>("[data-act=public]")!.checked =
+      settings.visibility === "public";
+    return invite;
+  }
+  async function copyInvite() {
+    const text = inviteUrl(hostCode!);
+    const result = app.querySelector(".copy-status");
+    try {
+      await navigator.clipboard.writeText(text);
+      if (result) result.textContent = "Đã sao chép. Gửi link cho bạn nhé.";
+    } catch {
+      if (result)
+        result.textContent = `Chưa sao chép được. Gửi link này: ${text}`;
     }
   }
   function applyLobby(state: LobbyState) {
     lobbyState = state;
     if (state.roomName) $(".room-title").textContent = state.roomName;
+    const strangers = app.querySelector<HTMLInputElement>("[data-act=public]");
+    if (strangers) strangers.checked = state.visibility === "public";
     state.players.forEach((p) => {
       phones[p.slot] ??= { rate: 0, count: 0, connected: false };
       phones[p.slot].connected = p.connected;
@@ -176,18 +217,20 @@ export function showHost(app: HTMLElement) {
             ? characterDesign(p.profile.character)
             : undefined;
         name.textContent =
-          p?.disconnected ||
-          (isOpponent && state.opponentScreen === "disconnected")
-            ? "Mất kết nối"
-            : p?.connected
-              ? portrait
-                ? `${p.profile.name} · ${portrait.name}`
-                : p.profile.name
-              : isOpponent
-                ? state.opponentScreen === "connected"
-                  ? "Máy bạn đã vào · chờ điện thoại"
-                  : "Chờ máy tính bạn bè…"
-                : "Đang chờ người chơi…";
+          isOpponent && state.opponentBusy
+            ? "Đang đánh với máy · chờ chút"
+            : p?.disconnected ||
+                (isOpponent && state.opponentScreen === "disconnected")
+              ? "Mất kết nối"
+              : p?.connected
+                ? portrait
+                  ? `${p.profile.name} · ${portrait.name}`
+                  : p.profile.name
+                : isOpponent
+                  ? state.opponentScreen === "connected"
+                    ? "Máy bạn đã vào · chờ điện thoại"
+                    : "Chờ máy tính bạn bè…"
+                  : "Đang chờ người chơi…";
         card.append(label, name);
         if (p?.connected && !p.disconnected) {
           if (portrait) {
@@ -200,7 +243,6 @@ export function showHost(app: HTMLElement) {
           steps.className = "seat-steps";
           const progress = [
             ["Đã vào", true],
-            ["Nhân vật", p.status.characterChosen],
             ["Vung thử", p.status.tested],
             ["Sẵn sàng", p.status.ready],
           ] as const;
@@ -307,13 +349,62 @@ export function showHost(app: HTMLElement) {
           : "",
       )
       .join("");
-    say(waitingMessage(lobbyState), slots.length ? "ok" : "");
+    if (status.className !== "status bad") say("");
+    renderSteps();
     updateModeOptions(
       $(".menu"),
       lobbyState,
       networkOnline && slots.length > 0 && game?.phase === "lobby",
     );
     updatePause();
+  }
+
+  /** The checklist: what this room still needs, with the action for the current step. */
+  function renderSteps() {
+    const list = $(".room-steps");
+    list.replaceChildren();
+    const owner = settings.mode === "online" && !joinCode;
+    const solo = game?.kind === "ai" || game?.kind === "practice";
+    const showSteps = !!lobbyState && !(owner && solo);
+    list.hidden = !showSteps;
+    if (lobbyState && showSteps)
+      for (const step of roomSteps(lobbyState)) {
+        const item = document.createElement("li");
+        item.className = step.done ? "done" : step.current ? "current" : "";
+        if (step.current) item.setAttribute("aria-current", "step");
+        const mark = document.createElement("span");
+        mark.className = "mark";
+        mark.textContent = step.done ? "✓" : step.current ? "●" : "○";
+        item.append(mark, step.text);
+        if (step.current && step.action === "copy-invite") {
+          const copy = document.createElement("button");
+          copy.dataset.act = "copy-invite";
+          copy.textContent = "Sao chép link";
+          item.append(copy);
+          // While no friend has come, the owner can play the computer instead of waiting.
+          if (networkOnline && !game && lobbyState.players[0]?.connected) {
+            const solo = document.createElement("button");
+            solo.className = "link";
+            solo.dataset.act = "play-ai";
+            solo.textContent = "Chưa thấy bạn? Đánh với máy trong lúc chờ";
+            item.append(solo);
+          }
+        }
+        list.append(item);
+      }
+    $(".solo-waiting").hidden = !(owner && solo && game?.phase === "lobby");
+    const friend = lobbyState?.opponent;
+    const friendName = friend?.connected ? friend.profile.name : "Bạn của bạn";
+    const them = friend?.connected ? friendName : "bạn ấy";
+    const banner = $(".friend-banner");
+    banner.hidden = !(
+      owner &&
+      solo &&
+      lobbyState?.opponentScreen === "connected"
+    );
+    banner.querySelector("span")!.textContent =
+      `${friendName} đã vào · đấu với ${them} sau trận này`;
+    banner.querySelector("button")!.textContent = `Dừng để đấu với ${them}`;
   }
 
   // ---- starting and leaving a game ----------------------------------------
@@ -414,6 +505,32 @@ export function showHost(app: HTMLElement) {
     if (!target || (target as HTMLButtonElement).disabled) return;
     if (target.dataset.act === "leave-room") {
       conn.send({ type: "leave-room" });
+      return;
+    }
+    if (target.dataset.act === "copy-invite") return void copyInvite();
+    if (target.dataset.act === "share-invite") {
+      navigator
+        .share?.({ title: "Motion Arcade", url: inviteUrl(hostCode!) })
+        .catch(() => {});
+      return;
+    }
+    if (target.dataset.act === "public") {
+      conn.send({
+        type: "set-visibility",
+        visibility: (target as HTMLInputElement).checked ? "public" : "private",
+      });
+      return;
+    }
+    if (target.dataset.act === "play-ai") {
+      conn.send({ type: "select-mode", kind: "ai", level: "normal" });
+      return;
+    }
+    if (target.dataset.act === "wait-friend") {
+      conn.send({ type: "end-game" });
+      return;
+    }
+    if (target.dataset.act === "stop-for-friend") {
+      toMenu();
       return;
     }
     if (
@@ -545,7 +662,8 @@ export function showHost(app: HTMLElement) {
 
         if (msg.reason === "solo-unavailable")
           say("Đấu với máy và Tự tập cần đúng một điện thoại.", "bad");
-        if (msg.reason === "match-not-found") returnToLobby("closed");
+        if (msg.reason === "match-not-found") returnToLobby("not-found");
+        if (msg.reason === "room-ended") returnToLobby("ended");
         if (msg.reason === "match-full") returnToLobby("full");
       } else if (msg.type === "from-controller") {
         const data = parseControllerMsg(msg.data);

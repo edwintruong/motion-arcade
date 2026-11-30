@@ -1,6 +1,7 @@
 import type { CharacterDesign } from "../../shared/characters";
 import { mountCoach } from "../../client/coach/mount";
 import {
+  coachFor,
   pickleballCoach,
   rallyBall,
   rallyTiming,
@@ -61,6 +62,19 @@ function drawCode(ctx: CanvasRenderingContext2D, flash: number) {
   text(ctx, "Quét để vào phòng", 546, 151, 32);
   text(ctx, "JZK8", 546, 240, 83, green);
   text(ctx, "Mã phòng", 546, 290, 29);
+}
+
+function drawInvite(ctx: CanvasRenderingContext2D) {
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  text(ctx, "Mời bạn", 384, 120, 44);
+  ctx.fillStyle = "#fffdf6";
+  ctx.fillRect(110, 170, 548, 86);
+  ctx.strokeStyle = "#d8c6ac";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(110, 170, 548, 86);
+  text(ctx, "🔗 Sao chép link mời", 384, 226, 36, green);
+  text(ctx, "Bạn mở link trên máy tính", 384, 330, 30);
 }
 
 function drawScan(ctx: CanvasRenderingContext2D, phase: number) {
@@ -316,7 +330,7 @@ function drawRally(
 }
 
 export function mountLandingCoach(section: HTMLElement, onError: () => void) {
-  return mountCoach(
+  const coach = mountCoach(
     section,
     {
       script: pickleballCoach,
@@ -330,6 +344,10 @@ export function mountLandingCoach(section: HTMLElement, onError: () => void) {
         surface.paint(
           `${frame.computer}:${flashFrame}:${rallyFrame}`,
           (ctx) => {
+            if (frame.computer === "invite") {
+              drawInvite(ctx);
+              return;
+            }
             if (frame.computer === "code") {
               drawCode(ctx, flashFrame / 15);
               return;
@@ -367,4 +385,9 @@ export function mountLandingCoach(section: HTMLElement, onError: () => void) {
     },
     onError,
   );
+  return {
+    dispose: coach.dispose,
+    play: (choice?: Parameters<typeof coachFor>[0]) =>
+      coach.setScript(coachFor(choice)),
+  };
 }

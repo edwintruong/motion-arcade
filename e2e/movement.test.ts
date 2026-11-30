@@ -46,7 +46,8 @@ test("phone steering uses sensors, stops during a stroke, and resets at neutral"
     );
   };
   await pose(0, 0);
-  await phone.page.click("[data-act=calibrate]");
+  await phone.page.click(".profile-options summary");
+  await phone.page.click("[data-act=recalibrate]");
   // Moving the hand sideways with unchanged phone orientation must also work.
   await pose(0, 0, 160, 2);
   expect(await phone.page.textContent(".movement")).toContain("Phải");

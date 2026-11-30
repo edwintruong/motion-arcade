@@ -44,6 +44,11 @@ export interface LobbyState {
   players: LobbyPlayer[];
   opponent?: LobbyPlayer;
   opponentScreen?: "waiting" | "connected" | "disconnected";
+  visibility?: "public" | "private";
+  /** This screen joined someone else's online room by invite. */
+  guest?: boolean;
+  /** The other screen is playing the computer while it waits. */
+  opponentBusy?: boolean;
   hostWaitMs?: number;
   modeSelector?: number;
   game?: GameInfo;
@@ -55,8 +60,12 @@ export const idleController = (): ControllerStatus => ({
   tested: false,
   ready: false,
 });
+/** The name a phone sends when its player has not typed one; the room numbers it. */
+export const GENERIC_NAME = "Người chơi";
+/** The name a seat goes by until its player types one. */
+export const seatName = (number: number) => `${GENERIC_NAME} ${number}`;
 export const defaultProfile = (slot: number): PlayerProfile => ({
-  name: `Người chơi ${slot + 1}`,
+  name: seatName(slot + 1),
   character: DEFAULT_CHARACTERS[slot === 1 ? 1 : 0],
   leftHanded: false,
   sensitivity: 1,

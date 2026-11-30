@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { advance, duration, sample, seek } from "../../client/coach/timeline";
-import { pickleballCoach, rallyBall } from "./coach-script";
+import { coachFor, pickleballCoach, rallyBall } from "./coach-script";
 
 test("the pickleball demo introduces four steps in a short loop", () => {
   expect(duration(pickleballCoach)).toBeGreaterThanOrEqual(12);
@@ -61,4 +61,22 @@ test("the two racket contacts reverse the rally immediately and the lob climbs h
     rallyBall(hits[0]!.at + 0.5).height + 0.18,
   );
   expect(swing.phone).toEqual([{ at: 0, state: "dark" }]);
+});
+
+test("each way to play retells the lesson, and playing with a friend far away adds sending the invite", () => {
+  const captions = (choice?: Parameters<typeof coachFor>[0]) =>
+    coachFor(choice).map((scene) => scene.caption);
+  expect(coachFor()).toBe(pickleballCoach);
+  expect(captions("online")).toEqual([
+    "Chọn Chơi với bạn ở xa trên máy tính.",
+    "Gửi link mời cho bạn ở nơi khác.",
+    "Mỗi người quét QR trên máy tính của mình.",
+    "Cầm điện thoại như cầm vợt.",
+    "Hai bạn đánh với nhau qua mạng.",
+  ]);
+  expect(sample(coachFor("online"), seek(coachFor("online"), 1)).computer).toBe(
+    "invite",
+  );
+  expect(captions("ai")[0]).toBe("Chọn Chơi với máy trên máy tính.");
+  expect(captions("local2")[1]).toBe("Hai người quét cùng một QR.");
 });
