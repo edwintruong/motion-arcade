@@ -198,8 +198,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .directory form { gap: 18px; }
 .directory input, .directory select { width: 100%; min-width: 0; padding: 14px; border: 1px solid #c9bca9; border-radius: 12px; background: #fffdf8; color: var(--text); font: inherit; }
 .directory-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 24px 0; }
-.directory-grid section, .room-card { background: var(--panel); border: 1px solid #e5d9c7; border-radius: 22px; padding: 24px; }
-.directory-grid section > p, .directory-grid a { display: block; margin-top: 16px; }
+.directory-actions > section, .landing-coach, .room-card { background: var(--panel); border: 1px solid #e5d9c7; border-radius: 22px; padding: 24px; }
+.directory-actions > section > p { display: block; margin-top: 16px; }
 .room-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin: 16px 0; }
 .room-card { display: grid; gap: 12px; }
 .room-card h3 { margin: 0; overflow-wrap: anywhere; }
@@ -302,3 +302,40 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .match-identity strong { font-size:1.4rem; overflow-wrap:anywhere; }
 .match-identity output { font-size:clamp(2rem,10vw,3.5rem); font-weight:750; line-height:1.1; }
 .controller.in-match .pads { height:56dvh; }
+
+.directory .directory-with-coach {
+  grid-template-columns: minmax(290px, 2fr) minmax(0, 3fr);
+  grid-template-areas: "actions coach" "rooms coach";
+  align-items: start;
+  row-gap: 16px;
+}
+.directory-with-coach .directory-actions { grid-area: actions; }
+.directory-with-coach .directory-rooms { grid-area: rooms; }
+.directory-with-coach .landing-coach { grid-area: coach; }
+.directory .directory-with-coach:has(.landing-coach[hidden]) {
+  grid-template-columns: 1fr;
+  grid-template-areas: "actions" "rooms";
+}
+.directory-grid:not(.directory-with-coach) { grid-template-columns: 1fr; }
+.directory-actions { display: grid; gap: 12px; }
+.directory-with-coach .directory-actions section { padding: 16px; }
+.directory-with-coach .directory-actions form { gap: 10px; }
+.directory-with-coach .join-code { grid-template-columns: 1fr auto; align-items: end; }
+.directory-with-coach .join-code button { padding-inline: 13px; }
+.directory-grid .landing-coach { padding: 0; overflow: hidden; }
+.coach-viewport { height: clamp(225px, 27vw, 305px); background: #e9efe1; }
+.coach-viewport canvas { width: 100%; height: 100%; display: block; }
+.coach-caption { min-height: 2.25em; color: var(--text); font-weight: 650; text-align: center; padding: 8px 14px 0; }
+.coach-controls { min-height: 45px; padding: 0 14px 6px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.coach-steps { display: flex; gap: 2px; }
+button.coach-dot { background: transparent; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
+.coach-dot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #687763; }
+.coach-dot[aria-current]::before { background: #376044; border-color: #376044; }
+button.coach-pause { padding: 6px 13px; min-width: 86px; }
+@media (max-width: 899px) {
+   .directory .directory-with-coach {
+    grid-template-columns: 1fr;
+    grid-template-areas: "actions" "coach" "rooms";
+    gap: 14px;
+  }
+}

@@ -14,7 +14,8 @@ export function showDirectory(app: HTMLElement) {
   app.innerHTML = `<header><h1>Motion Arcade</h1></header>
   <section class="directory-content">
     <p class="notice" role="status"></p>
-    <div class="directory-grid">${
+    <div class="directory-grid${phone ? "" : " directory-with-coach"}">
+    <div class="directory-actions">${
       phone
         ? ""
         : `<section><form class="create-room">
@@ -27,9 +28,19 @@ export function showDirectory(app: HTMLElement) {
     }
     <section><form class="join-code"><label>${phone ? "Nhập mã" : "Có mã?"}<input aria-label="Mã để vào" required minlength="4" maxlength="${PAIR_CODE_LENGTH}" autocapitalize="characters"></label><button>Vào phòng</button></form>
     ${phone ? "<p>Muốn tạo sân? Mở trang này trên máy tính.</p>" : ""}</section></div>
-    <section><h2>Phòng đang mở</h2><p class="directory-status" role="status">Đang kết nối sảnh…</p><div class="room-list"></div></section>
+    ${
+      phone
+        ? ""
+        : `<section class="landing-coach" aria-label="Hướng dẫn chơi bằng hình ảnh">
+      <div class="coach-viewport"></div>
+      <p class="coach-caption" aria-live="polite"></p>
+      <div class="coach-controls"></div>
+    </section>`
+    }
+    <section class="directory-rooms"><h2>Phòng đang mở</h2><p class="directory-status" role="status">Đang kết nối sảnh…</p><div class="room-list"></div></section></div>
   </section>`;
   const $ = <T extends HTMLElement>(s: string) => app.querySelector<T>(s)!;
+  const stopCoach = mountDirectoryCoach(app.querySelector(".landing-coach"));
   mountHelp(app, phone ? "controller" : "host");
   let rooms: RoomListing[] = [];
   let connected = false;
@@ -55,6 +66,7 @@ export function showDirectory(app: HTMLElement) {
       visibility: $<HTMLSelectElement>('[aria-label="Hiển thị phòng"]').value,
       mode: $<HTMLSelectElement>('[aria-label="Màn hình"]').value,
     });
+    stopCoach();
     location.href = `/?${q}`;
   });
   function join(code: string) {
@@ -69,6 +81,7 @@ export function showDirectory(app: HTMLElement) {
     if (!phone) saveStored("host-session", null);
     const q = new URLSearchParams({ role: phone ? "controller" : "host" });
     q.set(!phone ? "join" : isPairCode(code) ? "pair" : "code", code);
+    stopCoach();
     location.href = `/?${q}`;
   }
   $(".join-code").addEventListener("submit", (e) => {
@@ -142,4 +155,41 @@ export function showDirectory(app: HTMLElement) {
 function age(createdAt: number) {
   const minutes = Math.max(0, Math.floor((Date.now() - createdAt) / 60_000));
   return minutes ? `${minutes} phút trước` : "Vừa tạo";
+}
+
+function mountDirectoryCoach(section: HTMLElement | null) {
+  if (!section) return () => {};
+  const panel = section;
+  let generation = 0;
+  let dispose: (() => void) | undefined;
+  function stop() {
+    generation++;
+    dispose?.();
+    dispose = undefined;
+  }
+  function start() {
+    const thisGeneration = ++generation;
+    requestAnimationFrame(() => {
+      setTimeout(async () => {
+        if (thisGeneration !== generation) return;
+        try {
+          const { mountLandingCoach } = await import(
+            "../games/pickleball/landing-coach"
+          );
+          if (thisGeneration !== generation) return;
+          dispose = mountLandingCoach(panel, () => {
+            panel.hidden = true;
+          });
+        } catch {
+          panel.hidden = true;
+        }
+      }, 0);
+    });
+  }
+  addEventListener("pagehide", stop);
+  addEventListener("pageshow", (event) => {
+    if (event.persisted && !section.hidden) start();
+  });
+  start();
+  return stop;
 }

@@ -65,3 +65,17 @@ test("the installed app picks up a new version the next time it is opened", asyn
     fresh.match(/assets\/index-[\w-]+\.js/)![0],
   );
 });
+
+test("the cached landing page explains that room creation needs a network", async () => {
+  const context = await newContext();
+  const page = await context.newPage();
+  await page.goto(PROD_BASE);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.reload();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Chơi trên màn hình này" }).click();
+  await page
+    .getByText("Cần mạng để ghép điện thoại", { exact: false })
+    .waitFor();
+});

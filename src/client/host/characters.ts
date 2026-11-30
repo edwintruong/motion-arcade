@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { characterDesign, CHARACTER_DESIGNS } from "../../shared/characters";
 
-export function makePaddle(color: number): THREE.Group {
+function paddleParts(color: number) {
   const paddle = new THREE.Group();
   const face = new THREE.Mesh(
     new THREE.BoxGeometry(0.2, 0.26, 0.016),
@@ -18,11 +18,47 @@ export function makePaddle(color: number): THREE.Group {
     new THREE.MeshStandardMaterial({ color: 0x2b2f3a, roughness: 0.9 }),
   );
   paddle.add(rim, face, handle);
-  return paddle;
+  return { paddle, rim };
+}
+
+export function makePaddle(color: number): THREE.Group {
+  return paddleParts(color).paddle;
+}
+
+type HeldItem = "paddle" | "phone" | "none";
+interface CharacterOptions {
+  heldItem?: HeldItem;
+  bendableLegs?: boolean;
+}
+
+function makePhone() {
+  const root = new THREE.Group();
+  const width = 0.143;
+  const height = 0.274;
+  const caseMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(width, height, 0.025),
+    new THREE.MeshStandardMaterial({ color: 0x243346 }),
+  );
+  const bezel = new THREE.Mesh(
+    new THREE.PlaneGeometry(width - 0.009, height - 0.009),
+    new THREE.MeshBasicMaterial({ color: 0x13202e }),
+  );
+  bezel.position.z = 0.013;
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(width - 0.02, height - 0.026),
+    new THREE.MeshBasicMaterial({ color: 0x101720 }),
+  );
+  screen.position.z = 0.014;
+  root.position.y = 0.037;
+  root.add(caseMesh, bezel, screen);
+  return { root, screen };
 }
 
 /** Original modular characters. Shared proportions keep paddle reach identical. */
-export function makeCharacter(id: string) {
+export function makeCharacter(
+  id: string,
+  { heldItem = "paddle", bendableLegs = false }: CharacterOptions = {},
+) {
   const d = characterDesign(id);
   const root = new THREE.Group();
   root.userData.characterId = d.id;
@@ -117,22 +153,58 @@ export function makeCharacter(id: string) {
   forearm.rotation.x = -Math.PI/2;
   orb(skin,0,0,-.23,.078,.078,.078,elbow);
   const hand = new THREE.Group(); hand.position.z = -.25; elbow.add(hand);
-  const paddle = makePaddle(d.accent); paddle.scale.setScalar(1.5); hand.add(paddle);
+  const { paddle, rim: paddleRim } = paddleParts(d.accent);
+  paddle.scale.setScalar(1.5);
+  let phone: ReturnType<typeof makePhone> | undefined;
+  function setHeldItem(item: HeldItem, { overlayPaddle = false } = {}) {
+    hand.clear();
+    if (item === "phone") {
+      phone ??= makePhone();
+      hand.add(phone.root);
+    }
+    if (item === "paddle" || (item === "phone" && overlayPaddle)) hand.add(paddle);
+  }
+  setHeldItem(heldItem);
+
   const feet: THREE.Mesh[] = [];
+  const knees: THREE.Group[] = [];
   const legs = [-1,1].map(side => {
     const hip = new THREE.Group(); hip.position.set(side*.14,.53,0); root.add(hip);
-    mesh(new THREE.CapsuleGeometry(.085,.24,6,12),ink,0,-.24,0,hip);
-    feet.push(orb(white,0,-.44,-.06,.115,.085,.19,hip));
+    if (bendableLegs) {
+      const knee = new THREE.Group();
+      knee.position.y = -.23;
+      hip.add(knee);
+      knees.push(knee);
+      mesh(new THREE.CapsuleGeometry(.085, .12, 6, 12), ink, 0, -.125, 0, hip);
+      mesh(new THREE.CapsuleGeometry(.076, .12, 6, 12), ink, 0, -.09, 0, knee);
+      feet.push(orb(white, 0, -.21, -.06, .115, .085, .19, knee));
+    } else {
+      mesh(new THREE.CapsuleGeometry(.085,.24,6,12),ink,0,-.24,0,hip);
+      feet.push(orb(white,0,-.44,-.06,.115,.085,.19,hip));
+    }
     return hip;
   });
   root.traverse(o=>{o.castShadow=true;});
-  return {root,torso,shoulder,elbow,freeShoulder,paddle,feet,legs,stride:0};
+  return {
+    root, torso, shoulder, elbow, freeShoulder, paddle, feet, legs, stride: 0,
+    hand, face, paddleRim, knees, setHeldItem,
+    get phoneScreen() { return phone?.screen; },
+  };
 }
 
 export function disposeCharacter(character: ReturnType<typeof makeCharacter>) {
   const materials=new Set<THREE.Material>();
-  character.root.traverse(o=>{if(o instanceof THREE.Mesh){o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])materials.add(m);}});
-  materials.forEach(m=>m.dispose());
+  const geometries = new Set<THREE.BufferGeometry>();
+  for (const root of [character.root, character.paddle, character.phoneScreen?.parent]) {
+    root?.traverse(o => {
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.Line)) return;
+      geometries.add(o.geometry);
+      for (const material of Array.isArray(o.material) ? o.material : [o.material])
+        materials.add(material);
+    });
+  }
+  geometries.forEach(geometry => geometry.dispose());
+  materials.forEach(material => material.dispose());
 }
 
 /** One temporary renderer for all roster portraits, then release its WebGL context. */
