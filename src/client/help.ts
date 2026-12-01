@@ -2,7 +2,7 @@ export function mountHelp(app: HTMLElement, role: "host" | "controller") {
   if (app.querySelector(".help-actions")) return;
   const actions = document.createElement("nav");
   actions.className = "help-actions";
-  actions.innerHTML = `<button class="quiet" data-help>Cách chơi</button><button class="quiet" data-support>Góp ý và mời cà phê</button>`;
+  actions.innerHTML = `<button class="quiet" data-help>Cách chơi</button><button class="quiet" data-support>Xin được nhận góp ý</button>`;
   app.append(actions);
   function dialog(title: string, content: string) {
     const el = document.createElement("dialog");
@@ -22,7 +22,7 @@ export function mountHelp(app: HTMLElement, role: "host" | "controller") {
   actions.querySelector("[data-help]")!.addEventListener("click", help);
   actions.querySelector("[data-support]")!.addEventListener("click", () => {
     const el = dialog(
-      "Góp ý và mời cà phê",
+      "Xin được nhận góp ý",
       `<p>Bạn có thể ghi lời góp ý trong nội dung chuyển khoản hoặc mời nhà phát triển một ly cà phê. Quét mã QR bên dưới nếu bạn muốn gửi. Hoàn toàn tùy chọn.</p><img class="support-qr" src="/support/developer-qr.jpg" alt="QR chuyển khoản ủng hộ nhà phát triển: VietinBank, TRUONG CONG DAT"><p class="support-image-status" role="status"></p><dl><dt>Ngân hàng</dt><dd>VietinBank</dd><dt>Chủ tài khoản</dt><dd>TRUONG CONG DAT</dd><dt>Số tài khoản</dt><dd>102877795196</dd></dl><a class="download-qr" href="/support/developer-qr.jpg" download="ung-ho-motion-arcade.jpg">Tải ảnh QR</a><button data-copy>Sao chép thông tin</button><p class="copy-status" role="status"></p>`,
     );
     const image = el.querySelector<HTMLImageElement>(".support-qr")!;
